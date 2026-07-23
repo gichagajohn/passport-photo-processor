@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Passport Photo Processor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <span class="eyebrow">Batch Processing &middot; KNEC Format</span>
+        <h1>Passport Photo Processor</h1>
+        <p class="subtitle">
+            Upload student photos, choose your options, and download
+            KNEC-ready passport photos as a zip.
+        </p>
+
+        {% if error %}
+        <div class="alert alert-error">{{ error }}</div>
+        {% endif %}
+
+        <form action="{{ url_for('process') }}" method="post" enctype="multipart/form-data">
+
+            <div class="field-group">
+                <label>Student Photos (.jpg, .jpeg, .png)</label>
+
+                <div class="radio-row">
+                    <label class="radio-option">
+                        <input type="radio" name="upload_mode" value="files" checked
+                               onchange="setUploadMode('files')"> Select Files
+                    </label>
+                    <label class="radio-option">
+                        <input type="radio" name="upload_mode" value="folder"
+                               onchange="setUploadMode('folder')"> Select Folder
+                    </label>
+                </div>
+
+                <div class="upload-zone">
+                    <span class="corner-tl"></span>
+                    <span class="corner-br"></span>
+                    <div class="guide-silhouette" aria-hidden="true">
+                        <svg viewBox="0 0 54 66" xmlns="http://www.w3.org/2000/svg">
+                            <ellipse cx="27" cy="20" rx="13" ry="16" fill="none" stroke="#7d6a45" stroke-width="1.5"/>
+                            <path d="M6 66 C6 44 16 36 27 36 C38 36 48 44 48 66" fill="none" stroke="#7d6a45" stroke-width="1.5"/>
+                        </svg>
+                    </div>
+
+                    <input type="file" id="photos-files" name="photos"
+                           accept=".jpg,.jpeg,.png" multiple required>
+                    <input type="file" id="photos-folder" name="photos"
+                           accept=".jpg,.jpeg,.png"
+                           webkitdirectory mozdirectory directory multiple
+                           disabled style="display:none;">
+
+                    <p class="upload-hint" id="upload-count"></p>
+                    <p class="upload-hint" id="size-warning" style="display:none;"></p>
+                    <p class="upload-hint" id="folder-note" style="display:none;">
+                        Folder selection works in Chrome, Edge, and current Firefox.
+                        If your browser doesn't support it, switch back to
+                        "Select Files" and select all the photos at once instead.
+                    </p>
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label>Background</label>
+                <div class="radio-row">
+                    <label class="radio-option">
+                        <input type="radio" name="background" value="white" checked> White
+                    </label>
+                    <label class="radio-option">
+                        <input type="radio" name="background" value="light_blue"> Light Blue
+                    </label>
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label>Photo Size</label>
+                <div class="radio-row">
+                    {% for size in sizes %}
+                    <label class="radio-option">
+                        <input type="radio" name="size" value="{{ size }}" {% if loop.first %}checked{% endif %}
+                               onclick="document.getElementById('custom-size-fields').style.display='none'">
+                        {{ size }}
+                    </label>
+                    {% endfor %}
+                    <label class="radio-option">
+                        <input type="radio" name="size" value="custom"
+                               onclick="document.getElementById('custom-size-fields').style.display='flex'">
+                        Custom
+                    </label>
+                </div>
+                <div id="custom-size-fields" class="custom-size-fields" style="display:none;">
+                    <label>Width (px) <input type="number" name="custom_width" min="1" value="413"></label>
+                    <label>Height (px) <input type="number" name="custom_height" min="1" value="531"></label>
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label>Compression Target</label>
+                <div class="radio-row">
+                    {% for comp in compressions %}
+                    <label class="radio-option">
+                        <input type="radio" name="compression" value="{{ comp }}" {% if comp == "200 KB" %}checked{% endif %}>
+                        {{ comp }}
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <button type="submit" class="btn-primary">Process Photos</button>
+        </form>
+
+        <p class="note">
+            Photos with no detectable face are skipped and listed in the
+            summary after processing.
+        </p>
+    </div>
+
+    <script>
+        // Keep in sync with app.py's MAX_CONTENT_LENGTH.
+        const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
+
+        function setUploadMode(mode) {
+            const filesInput = document.getElementById('photos-files');
+            const folderInput = document.getElementById('photos-folder');
+            const folderNote = document.getElementById('folder-note');
+
+            if (mode === 'folder') {
+                filesInput.style.display = 'none';
+                filesInput.disabled = true;
+                filesInput.required = false;
+
+                folderInput.style.display = '';
+                folderInput.disabled = false;
+                folderInput.required = true;
+
+                folderNote.style.display = '';
+            } else {
+                folderInput.style.display = 'none';
+                folderInput.disabled = true;
+                folderInput.required = false;
+
+                filesInput.style.display = '';
+                filesInput.disabled = false;
+                filesInput.required = true;
+
+                folderNote.style.display = 'none';
+            }
+            updateUploadCount();
+        }
+
+        function updateUploadCount() {
+            const filesInput = document.getElementById('photos-files');
+            const folderInput = document.getElementById('photos-folder');
+            const active = filesInput.disabled ? folderInput : filesInput;
+            const countEl = document.getElementById('upload-count');
+            const warnEl = document.getElementById('size-warning');
+
+            const allSelected = Array.from(active.files || []);
+            const photoFiles = allSelected.filter(f => /\.(jpe?g|png)$/i.test(f.name));
+
+            countEl.textContent = photoFiles.length
+                ? `${photoFiles.length} photo(s) selected`
+                : '';
+
+            // Note: this totals *everything* the browser selected (including
+            // non-photo files in a folder), because that's what actually gets
+            // sent over the wire and counted against the server's cap --
+            // filtering to only .jpg/.png happens after upload, not before.
+            const totalBytes = allSelected.reduce((sum, f) => sum + f.size, 0);
+            const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
+            const capMB = MAX_UPLOAD_BYTES / (1024 * 1024);
+
+            if (totalBytes > MAX_UPLOAD_BYTES) {
+                warnEl.textContent =
+                    `Selected files total ${totalMB} MB, which is over the ` +
+                    `${capMB} MB batch limit. Remove some files, or process ` +
+                    `this in two smaller batches.`;
+                warnEl.style.display = '';
+            } else if (totalBytes > MAX_UPLOAD_BYTES * 0.8) {
+                warnEl.textContent =
+                    `Selected files total ${totalMB} MB (limit is ${capMB} MB) -- ` +
+                    `getting close to the cap.`;
+                warnEl.style.display = '';
+            } else {
+                warnEl.style.display = 'none';
+            }
+        }
+
+        document.getElementById('photos-files').addEventListener('change', updateUploadCount);
+        document.getElementById('photos-folder').addEventListener('change', updateUploadCount);
+
+        document.querySelector('form').addEventListener('submit', function (e) {
+            const filesInput = document.getElementById('photos-files');
+            const folderInput = document.getElementById('photos-folder');
+            const active = filesInput.disabled ? folderInput : filesInput;
+            const totalBytes = Array.from(active.files || [])
+                .reduce((sum, f) => sum + f.size, 0);
+
+            if (totalBytes > MAX_UPLOAD_BYTES) {
+                e.preventDefault();
+                const capMB = MAX_UPLOAD_BYTES / (1024 * 1024);
+                alert(
+                    `This selection is over the ${capMB} MB batch limit. ` +
+                    `Please remove some files or split into smaller batches ` +
+                    `before submitting.`
+                );
+            }
+        });
+    </script>
+</body>
+</html>

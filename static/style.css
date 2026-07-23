@@ -1,0 +1,413 @@
+/* ============================================================
+   KNEC Passport Photo Processor -- visual identity
+   Concept: the interface reads like a physical photo-booth /
+   ID-document instrument. A parchment "photo template" insert
+   with alignment brackets is the one signature element; every
+   surface around it stays quiet ink and brass so that piece
+   carries the whole design.
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+:root {
+    --ink: #0c1520;
+    --ink-panel: #141f30;
+    --ink-panel-2: #1a2740;
+    --ink-border: #2a3a55;
+
+    --paper: #e9e0c6;
+    --paper-line: #a9946a;
+    --paper-shadow: #7d6a45;
+
+    --brass: #c8992f;
+    --brass-bright: #e0b34e;
+    --seal-green: #3a7a5c;
+    --seal-green-bright: #4a9370;
+    --clay: #c1543d;
+    --clay-bg: #2e1c19;
+
+    --text: #eee7d6;
+    --muted: #8ea0bd;
+    --muted-2: #5f7290;
+
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-body: 'IBM Plex Sans', -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+
+    --radius: 3px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 48px 20px;
+    background:
+        radial-gradient(ellipse at top, #17223a 0%, var(--ink) 55%);
+    color: var(--text);
+    font-family: var(--font-body);
+    line-height: 1.5;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 640px;
+    margin: 0 auto;
+    background: var(--ink-panel);
+    border: 1px solid var(--ink-border);
+    border-radius: var(--radius);
+    padding: 40px 44px 36px;
+    position: relative;
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6);
+}
+
+/* Thin brass rule + registration ticks along the top, like a security
+   document's guilloche border reduced to its simplest gesture. */
+.container::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 44px; right: 44px;
+    height: 3px;
+    background: repeating-linear-gradient(
+        90deg,
+        var(--brass) 0px, var(--brass) 6px,
+        transparent 6px, transparent 12px
+    );
+}
+
+.eyebrow {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--brass-bright);
+    margin: 22px 0 10px;
+}
+
+h1 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: 34px;
+    letter-spacing: -0.01em;
+    margin: 0 0 14px;
+    color: var(--text);
+}
+
+.subtitle {
+    font-size: 15px;
+    color: var(--muted);
+    margin: 0 0 32px;
+    max-width: 46ch;
+}
+
+/* ---------------- Alerts ---------------- */
+
+.alert {
+    font-size: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    margin-bottom: 24px;
+    border-left: 3px solid;
+}
+
+.alert-error {
+    background: var(--clay-bg);
+    border-color: var(--clay);
+    color: #f0c9be;
+}
+
+/* ---------------- Field groups ---------------- */
+
+.field-group {
+    margin-bottom: 28px;
+}
+
+.field-group > label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+}
+
+/* Segmented toggle look for mutually-exclusive choices, instead of
+   default browser radio dots -- reads like ticket/form selectors. */
+.radio-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.radio-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    color: var(--text);
+    padding: 9px 16px;
+    border: 1px solid var(--ink-border);
+    border-radius: var(--radius);
+    background: var(--ink-panel-2);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.radio-option:hover {
+    border-color: var(--muted-2);
+}
+
+.radio-option input[type="radio"] {
+    accent-color: var(--seal-green-bright);
+    width: 15px;
+    height: 15px;
+    margin: 0;
+}
+
+.radio-option:has(input:checked) {
+    border-color: var(--brass);
+    background: linear-gradient(180deg, rgba(200,153,47,0.14), rgba(200,153,47,0.05));
+}
+
+/* ---------------- Upload zone: the signature element ----------------
+   A parchment "photo template" card with camera-style corner brackets
+   and a faint head/shoulders guide, evoking the physical passport
+   photo template this tool exists to replace. */
+
+.upload-zone {
+    position: relative;
+    background: var(--paper);
+    border-radius: 2px;
+    padding: 28px 24px 20px;
+    margin-top: 4px;
+    color: #2b2416;
+}
+
+.upload-zone::before,
+.upload-zone::after,
+.upload-zone .corner-tl,
+.upload-zone .corner-br {
+    content: "";
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--brass);
+}
+
+.upload-zone::before { top: 8px; left: 8px; border-right: none; border-bottom: none; }
+.upload-zone::after  { bottom: 8px; right: 8px; border-left: none; border-top: none; }
+.upload-zone .corner-tl { top: 8px; right: 8px; border-left: none; border-bottom: none; }
+.upload-zone .corner-br { bottom: 8px; left: 8px; border-right: none; border-top: none; }
+
+.guide-silhouette {
+    position: absolute;
+    right: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 54px;
+    height: 66px;
+    opacity: 0.35;
+    pointer-events: none;
+}
+
+.guide-silhouette svg { width: 100%; height: 100%; }
+
+input[type="file"] {
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: #2b2416;
+    max-width: calc(100% - 80px);
+}
+
+input[type="file"]::file-selector-button {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 9px 14px;
+    margin-right: 12px;
+    border: 1px solid var(--paper-shadow);
+    border-radius: 2px;
+    background: #d8cca3;
+    color: #2b2416;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+input[type="file"]::file-selector-button:hover {
+    background: #cabb8e;
+}
+
+.upload-hint {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    margin: 10px 0 0;
+    line-height: 1.55;
+}
+
+.upload-zone .upload-hint {
+    color: var(--paper-shadow);
+}
+
+/* Selected-count badge styled like a rubber ink stamp. */
+#upload-count:not(:empty) {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: var(--seal-green);
+    border: 1.5px solid var(--seal-green);
+    border-radius: 2px;
+    padding: 4px 10px;
+    transform: rotate(-2deg);
+    margin-top: 12px;
+}
+
+#size-warning:not([style*="display: none"]) {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    background: var(--clay-bg);
+    color: #f0c9be;
+    border-left: 3px solid var(--clay);
+    padding: 8px 10px;
+    margin-top: 10px;
+    border-radius: 2px;
+}
+
+/* ---------------- Custom size fields ---------------- */
+
+.custom-size-fields {
+    display: flex;
+    gap: 16px;
+    margin-top: 12px;
+}
+
+.custom-size-fields label {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.custom-size-fields input {
+    font-family: var(--font-mono);
+    background: var(--ink-panel-2);
+    border: 1px solid var(--ink-border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    width: 90px;
+}
+
+/* ---------------- Buttons ---------------- */
+
+.btn-primary {
+    display: block;
+    width: 100%;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 15px 20px;
+    margin-top: 8px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--seal-green);
+    color: #eef7f0;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.btn-primary:hover { background: var(--seal-green-bright); }
+.btn-primary:active { transform: translateY(1px); }
+
+.btn-primary:focus-visible,
+input:focus-visible,
+.radio-option:has(input:focus-visible) {
+    outline: 2px solid var(--brass-bright);
+    outline-offset: 2px;
+}
+
+.btn-secondary {
+    display: inline-block;
+    margin-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    text-decoration: none;
+    border-bottom: 1px solid var(--muted-2);
+    padding-bottom: 2px;
+}
+
+.btn-secondary:hover { color: var(--text); border-color: var(--muted); }
+
+.btn-download {
+    display: block;
+    text-align: center;
+    text-decoration: none;
+    margin-bottom: 4px;
+}
+
+/* ---------------- Footer note ---------------- */
+
+.note {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--muted-2);
+    line-height: 1.6;
+    margin-top: 32px;
+    padding-top: 18px;
+    border-top: 1px dashed var(--ink-border);
+}
+
+/* ---------------- Results page ---------------- */
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 28px 0 8px;
+}
+
+.summary-card {
+    background: var(--ink-panel-2);
+    border: 1px solid var(--ink-border);
+    border-radius: var(--radius);
+    padding: 16px 10px;
+    text-align: center;
+}
+
+.summary-number {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 30px;
+    line-height: 1;
+    margin-bottom: 6px;
+}
+
+.summary-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.summary-good .summary-number { color: var(--seal-green-bright); }
+.summary-warn .summary-number { color: var(--brass-bright); }
+.summary-bad  .summary-number { color: var(--clay); }
+
+@media (max-width: 520px) {
+    .container { padding: 32px 22px 28px; }
+    h1 { font-size: 27px; }
+    .summary-grid { grid-template-columns: repeat(2, 1fr); }
+}

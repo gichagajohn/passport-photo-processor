@@ -1,0 +1,219 @@
+"""
+app.py
+------
+Flask web front-end for the KNEC Passport Photo Processor.
+
+Reuses the exact same processing pipeline (processor.py, background.py,
+face.py, compression.py, utils.py) as the desktop app -- only the
+interface changes, from a CustomTkinter window to a browser upload form.
+
+Flow:
+    1. GET  /            -> upload form (photos + options)
+    2. POST /process     -> saves uploads to a temp folder, runs
+                             BatchProcessor exactly as the desktop app
+                             does, zips the results, and stores the job
+                             so the results page can offer a download.
+    3. GET  /download/<job_id>  -> serves the zip, then cleans up.
+
+Each request gets its own temp working directory (via tempfile), so
+multiple people can use the app at once without interfering with each
+other. Jobs older than JOB_MAX_AGE_SECONDS are swept on every request.
+"""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+import time
+import uuid
+import zipfile
+from pathlib import Path
+from typing import Dict
+
+from flask import Flask, render_template, request, send_file, abort, url_for, redirect
+
+from processor import (
+    COMPRESSION_TARGETS,
+    PASSPORT_SIZES,
+    BatchProcessor,
+    ProcessingResult,
+    ProcessingSettings,
+)
+from utils import SUPPORTED_EXTENSIONS
+
+app = Flask(__name__)
+
+# Cap total upload size per request. Raised from 50 MB -> 300 MB: a whole
+# class folder (selected via the folder picker) uploads everything before
+# non-photo files get filtered out server-side, so the old 50 MB cap was
+# too easy to hit with a normal-sized folder that just had a few extra
+# non-image files sitting in it. 300 MB comfortably covers a few hundred
+# phone photos; raise further if your school's class folders run bigger.
+app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
+
+JOBS_ROOT = Path(tempfile.gettempdir()) / "knec_web_jobs"
+JOBS_ROOT.mkdir(parents=True, exist_ok=True)
+JOB_MAX_AGE_SECONDS = 60 * 30  # sweep zips older than 30 minutes
+
+# In-memory job registry: job_id -> {"zip_path": Path, "result": ProcessingResult, "created": float}
+_JOBS: Dict[str, dict] = {}
+
+
+def _sweep_old_jobs() -> None:
+    """Delete job folders/zips older than JOB_MAX_AGE_SECONDS. Called at
+    the start of every request handler so nothing needs a background
+    scheduler for a small demo deployment."""
+    now = time.time()
+    stale_ids = [
+        job_id for job_id, info in _JOBS.items()
+        if now - info["created"] > JOB_MAX_AGE_SECONDS
+    ]
+    for job_id in stale_ids:
+        info = _JOBS.pop(job_id, None)
+        if info and info["workdir"].exists():
+            shutil.rmtree(info["workdir"], ignore_errors=True)
+
+
+@app.errorhandler(413)
+def handle_upload_too_large(e):
+    """Catch Flask/Werkzeug's 'Request Entity Too Large' before it reaches
+    the browser as a raw error page, and show the same upload form with a
+    clear, actionable message instead."""
+    limit_mb = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+    return render_template(
+        "index.html",
+        sizes=list(PASSPORT_SIZES.keys()),
+        compressions=list(COMPRESSION_TARGETS.keys()),
+        error=(
+            f"That upload was too large (limit is {limit_mb} MB per batch). "
+            "This usually happens with 'Select Folder' if the folder has "
+            "extra non-photo files or subfolders in it -- try trimming it "
+            "down, or split it into two smaller batches."
+        ),
+    ), 413
+
+
+@app.route("/", methods=["GET"])
+def index():
+    _sweep_old_jobs()
+    return render_template(
+        "index.html",
+        sizes=list(PASSPORT_SIZES.keys()),
+        compressions=list(COMPRESSION_TARGETS.keys()),
+    )
+
+
+@app.route("/process", methods=["POST"])
+def process():
+    _sweep_old_jobs()
+
+    uploaded_files = request.files.getlist("photos")
+    uploaded_files = [f for f in uploaded_files if f and f.filename]
+    if not uploaded_files:
+        return render_template(
+            "index.html",
+            sizes=list(PASSPORT_SIZES.keys()),
+            compressions=list(COMPRESSION_TARGETS.keys()),
+            error="Please choose at least one .jpg/.jpeg/.png photo to upload.",
+        ), 400
+
+    background = request.form.get("background", "white")
+    if background not in ("white", "light_blue"):
+        background = "white"
+
+    size_choice = request.form.get("size", "413x531")
+    if size_choice == "custom":
+        try:
+            width = int(request.form.get("custom_width", "413"))
+            height = int(request.form.get("custom_height", "531"))
+            if width <= 0 or height <= 0:
+                raise ValueError
+        except ValueError:
+            return render_template(
+                "index.html",
+                sizes=list(PASSPORT_SIZES.keys()),
+                compressions=list(COMPRESSION_TARGETS.keys()),
+                error="Custom width/height must be positive whole numbers.",
+            ), 400
+    else:
+        width, height = PASSPORT_SIZES.get(size_choice, PASSPORT_SIZES["413x531"])
+
+    compression_choice = request.form.get("compression", "200 KB")
+    compression_bytes = COMPRESSION_TARGETS.get(compression_choice, COMPRESSION_TARGETS["200 KB"])
+
+    job_id = uuid.uuid4().hex
+    workdir = JOBS_ROOT / job_id
+    input_dir = workdir / "input"
+    output_root = workdir / "output"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    output_root.mkdir(parents=True, exist_ok=True)
+
+    saved_count = 0
+    for uploaded in uploaded_files:
+        filename = Path(uploaded.filename).name  # strip any path components
+        suffix = Path(filename).suffix.lower()
+        if suffix not in SUPPORTED_EXTENSIONS:
+            continue
+        uploaded.save(input_dir / filename)
+        saved_count += 1
+
+    if saved_count == 0:
+        shutil.rmtree(workdir, ignore_errors=True)
+        return render_template(
+            "index.html",
+            sizes=list(PASSPORT_SIZES.keys()),
+            compressions=list(COMPRESSION_TARGETS.keys()),
+            error="None of the uploaded files were .jpg/.jpeg/.png images.",
+        ), 400
+
+    settings = ProcessingSettings(
+        input_dir=input_dir,
+        output_dir=output_root,
+        background=background,
+        target_size=(width, height),
+        compression_bytes=compression_bytes,
+    )
+
+    try:
+        result: ProcessingResult = BatchProcessor(settings).run()
+    except Exception as exc:  # noqa: BLE001 - never let a bad batch 500 silently
+        shutil.rmtree(workdir, ignore_errors=True)
+        return render_template(
+            "index.html",
+            sizes=list(PASSPORT_SIZES.keys()),
+            compressions=list(COMPRESSION_TARGETS.keys()),
+            error=f"Processing failed: {exc}",
+        ), 500
+
+    output_subfolder = output_root / f"{input_dir.name} PASSPORT"
+    zip_path = workdir / "passport_photos.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for item in output_subfolder.iterdir():
+            zf.write(item, arcname=item.name)
+
+    _JOBS[job_id] = {"zip_path": zip_path, "result": result, "workdir": workdir, "created": time.time()}
+
+    return render_template(
+        "result.html",
+        result=result,
+        job_id=job_id,
+    )
+
+
+@app.route("/download/<job_id>", methods=["GET"])
+def download(job_id: str):
+    info = _JOBS.get(job_id)
+    if info is None or not info["zip_path"].exists():
+        abort(404, description="This download has expired. Please process your photos again.")
+    return send_file(
+        info["zip_path"],
+        as_attachment=True,
+        download_name="passport_photos.zip",
+        mimetype="application/zip",
+    )
+
+
+if __name__ == "__main__":
+    # debug=True is fine for local testing; a production deployment should
+    # run this via gunicorn (see Procfile), not the Flask dev server.
+    app.run(host="0.0.0.0", port=5000, debug=True)

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batch Complete - KNEC Passport Photo Processor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>Batch Complete</h1>
+
+        <div class="summary-grid">
+            <div class="summary-card">
+                <span class="summary-number">{{ result.total }}</span>
+                <span class="summary-label">Total</span>
+            </div>
+            <div class="summary-card summary-good">
+                <span class="summary-number">{{ result.successful }}</span>
+                <span class="summary-label">Successful</span>
+            </div>
+            <div class="summary-card summary-warn">
+                <span class="summary-number">{{ result.skipped }}</span>
+                <span class="summary-label">Skipped (no face)</span>
+            </div>
+            <div class="summary-card summary-bad">
+                <span class="summary-number">{{ result.failed }}</span>
+                <span class="summary-label">Failed</span>
+            </div>
+        </div>
+
+        <p class="note">Time taken: {{ "%.1f"|format(result.elapsed_seconds) }} seconds</p>
+
+        <a href="{{ url_for('download', job_id=job_id) }}" class="btn-primary btn-download">
+            Download passport_photos.zip
+        </a>
+
+        <a href="{{ url_for('index') }}" class="btn-secondary">Process another batch</a>
+    </div>
+</body>
+</html>
