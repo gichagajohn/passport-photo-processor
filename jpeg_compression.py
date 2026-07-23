@@ -1,6 +1,6 @@
 """
-compression.py
---------------
+jpeg_compression.py
+-------------------
 Compresses a PIL image to JPEG bytes that fit within a user-chosen file
 size limit, using binary search over JPEG quality (fast, predictable, and
 avoids the "try every quality from 95 down to 1" approach).

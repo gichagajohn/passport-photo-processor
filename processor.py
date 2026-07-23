@@ -4,21 +4,30 @@ processor.py
 Core image-processing pipeline and batch runner for the KNEC Passport
 Photo Processor.
 
-Pipeline per image:
+Each of the three main steps -- background removal, passport resize/crop,
+and file-size compression -- can be independently switched on or off via
+ProcessingSettings, so a batch can do any combination (e.g. compression
+only, background removal only, all three, etc).
+
+Pipeline per image (steps skipped per ProcessingSettings):
     1. Load image, correct EXIF rotation.
-    2. Remove background, replace with solid white/light-blue.
-    3. Detect the largest face with MediaPipe.
-    4. Crop into passport proportions (face centred, eyes ~1/3 from top,
-       small margin above the hair, shoulders visible, chin/hair never cut).
-    5. Resize to the exact target dimensions.
-    6. Compress to the chosen file-size limit.
-    7. Save to the output folder under the original filename.
+    2. [optional] Remove background; replace with solid white/light-blue,
+       or keep it transparent (PNG output).
+    3. [optional] Detect the largest face with MediaPipe and crop into
+       passport proportions (face centred, eyes ~1/3 from top, small
+       margin above the hair, shoulders visible, chin/hair never cut),
+       then resize to the exact target dimensions.
+    4. [optional] Compress to the chosen file-size limit. If skipped,
+       saves at a fixed high quality instead.
+    5. Save to the output folder (as .png if the final image is
+       transparent, otherwise under the original filename).
 
 Runs inside a worker thread (see gui.py) so the GUI never freezes.
 """
 
 from __future__ import annotations
 
+import io
 import threading
 import time
 from dataclasses import dataclass, field
@@ -28,9 +37,9 @@ from typing import Callable, Dict, Optional, Tuple
 import numpy as np
 from PIL import Image
 
-from background import process_background
+from background import apply_solid_background, remove_background
 from face import DetectedFace, FaceDetector
-from compression import compress_to_target
+from jpeg_compression import compress_to_target
 from utils import (
     discover_images,
     format_time,
