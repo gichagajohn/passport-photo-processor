@@ -215,6 +215,21 @@ def crop_passport(
     return canvas.resize((target_w, target_h), Image.LANCZOS)
 
 
+def _jpeg_output_path(source_path: Path, output_dir: Path) -> Path:
+    """Return a collision-safe .jpg path for bytes encoded as JPEG."""
+    filename = (
+        source_path.name
+        if source_path.suffix.lower() in {".jpg", ".jpeg"}
+        else f"{source_path.stem}.jpg"
+    )
+    candidate = output_dir / filename
+    index = 2
+    while candidate.exists():
+        candidate = output_dir / f"{Path(filename).stem}_{index}.jpg"
+        index += 1
+    return candidate
+
+
 class BatchProcessor:
     """Orchestrates a full batch run over every supported image in the
     input folder, reporting progress and writing a processing log."""
@@ -276,9 +291,7 @@ class BatchProcessor:
 
         try:
             result = compress_to_target(cropped, self.settings.compression_bytes)
-            output_path = output_dir / path.name
-            # Always save as JPEG bytes but keep the original filename,
-            # including its original extension, per spec.
+            output_path = _jpeg_output_path(path, output_dir)
             with open(output_path, "wb") as fh:
                 fh.write(result.data)
         except Exception as exc:  # noqa: BLE001
