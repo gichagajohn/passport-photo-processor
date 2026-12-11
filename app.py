@@ -22,6 +22,7 @@ other. Jobs older than JOB_MAX_AGE_SECONDS are swept on every request.
 
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 import time
@@ -55,12 +56,36 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
 MAX_FILES_PER_BATCH = 200
 
+PROFILE_CONFIG_PATH = Path(__file__).with_name("photo_profiles.json")
+PHOTO_PROFILES = {item["id"]: item for item in json.loads(PROFILE_CONFIG_PATH.read_text(encoding="utf-8"))["profiles"]}
+
 JOBS_ROOT = Path(tempfile.gettempdir()) / "knec_web_jobs"
 JOBS_ROOT.mkdir(parents=True, exist_ok=True)
 JOB_MAX_AGE_SECONDS = 60 * 30  # sweep zips older than 30 minutes
 
 # In-memory job registry: job_id -> {"zip_path": Path, "result": ProcessingResult, "created": float}
 _JOBS: Dict[str, dict] = {}
+
+
+
+def resolve_photo_options(profile_id: str, size_choice: str, custom_width: str,
+                          custom_height: str, background: str):
+    """Resolve user input to a safe output size and background."""
+    if profile_id:
+        profile = PHOTO_PROFILES.get(profile_id)
+        if profile is None:
+            raise ValueError("Please select a valid document profile.")
+        return tuple(profile["dimensions_px"]), profile["background"]
+
+    if background not in ("white", "light_blue"):
+        background = "white"
+    if size_choice == "custom":
+        width = int(custom_width)
+        height = int(custom_height)
+        if not (1 <= width <= 5000 and 1 <= height <= 5000):
+            raise ValueError("Custom width and height must be between 1 and 5000 pixels.")
+        return (width, height), background
+    return PASSPORT_SIZES.get(size_choice, PASSPORT_SIZES["413x531"]), background
 
 
 def _sweep_old_jobs() -> None:
@@ -101,6 +126,7 @@ def handle_upload_too_large(e):
         "index.html",
         sizes=list(PASSPORT_SIZES.keys()),
         compressions=list(COMPRESSION_TARGETS.keys()),
+        photo_profiles=list(PHOTO_PROFILES.values()),
         error=(
             f"That upload was too large (limit is {limit_mb} MB per batch). "
             "This usually happens with 'Select Folder' if the folder has "
@@ -117,6 +143,7 @@ def index():
         "index.html",
         sizes=list(PASSPORT_SIZES.keys()),
         compressions=list(COMPRESSION_TARGETS.keys()),
+        photo_profiles=list(PHOTO_PROFILES.values()),
     )
 
 
@@ -131,6 +158,7 @@ def process():
             "index.html",
             sizes=list(PASSPORT_SIZES.keys()),
             compressions=list(COMPRESSION_TARGETS.keys()),
+            photo_profiles=list(PHOTO_PROFILES.values()),
             error="Please choose at least one .jpg/.jpeg/.png photo to upload.",
         ), 400
 
@@ -138,29 +166,26 @@ def process():
         return render_template(
             "index.html", sizes=list(PASSPORT_SIZES.keys()),
             compressions=list(COMPRESSION_TARGETS.keys()),
+            photo_profiles=list(PHOTO_PROFILES.values()),
             error=f"Please process no more than {MAX_FILES_PER_BATCH} photos in one batch.",
         ), 400
 
-    background = request.form.get("background", "white")
-    if background not in ("white", "light_blue"):
-        background = "white"
-
-    size_choice = request.form.get("size", "413x531")
-    if size_choice == "custom":
-        try:
-            width = int(request.form.get("custom_width", "413"))
-            height = int(request.form.get("custom_height", "531"))
-            if width <= 0 or height <= 0:
-                raise ValueError
-        except ValueError:
-            return render_template(
-                "index.html",
-                sizes=list(PASSPORT_SIZES.keys()),
-                compressions=list(COMPRESSION_TARGETS.keys()),
-                error="Custom width/height must be positive whole numbers.",
-            ), 400
-    else:
-        width, height = PASSPORT_SIZES.get(size_choice, PASSPORT_SIZES["413x531"])
+    try:
+        (width, height), background = resolve_photo_options(
+            request.form.get("photo_profile", ""),
+            request.form.get("size", "413x531"),
+            request.form.get("custom_width", "413"),
+            request.form.get("custom_height", "531"),
+            request.form.get("background", "white"),
+        )
+    except (TypeError, ValueError):
+        return render_template(
+            "index.html",
+            sizes=list(PASSPORT_SIZES.keys()),
+            compressions=list(COMPRESSION_TARGETS.keys()),
+            photo_profiles=list(PHOTO_PROFILES.values()),
+            error="Please choose a valid photo profile or enter custom dimensions between 1 and 5000 pixels.",
+        ), 400
 
     compression_choice = request.form.get("compression", "200 KB")
     compression_bytes = COMPRESSION_TARGETS.get(compression_choice, COMPRESSION_TARGETS["200 KB"])
@@ -204,6 +229,7 @@ def process():
             "index.html",
             sizes=list(PASSPORT_SIZES.keys()),
             compressions=list(COMPRESSION_TARGETS.keys()),
+            photo_profiles=list(PHOTO_PROFILES.values()),
             error="No valid JPG or PNG photos were found. Check that the files are real, readable images and try again.",
         ), 400
 
@@ -223,6 +249,7 @@ def process():
             "index.html",
             sizes=list(PASSPORT_SIZES.keys()),
             compressions=list(COMPRESSION_TARGETS.keys()),
+            photo_profiles=list(PHOTO_PROFILES.values()),
             error="We could not process this batch. Please check that your photos are valid JPG or PNG images and try again.",
         ), 500
 
