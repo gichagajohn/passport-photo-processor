@@ -50,7 +50,9 @@ class FakeBucket:
         self.removed.extend(paths)
         return {}
 
-    def create_signed_url(self, path, expires):
+    def create_signed_url(self, path, expires, options=None):
+        self.signed_options = options
+        self.signed_expiry = expires
         return {"signedURL": f"/object/sign/framelab-private/{path}?token=test"}
 
 
@@ -116,6 +118,8 @@ class CloudStorageTests(unittest.TestCase):
             url = cloud_storage.create_download_url("jobs/demo/passport_photos.zip")
         self.assertTrue(url.startswith("https://example.supabase.co/storage/v1/object/sign/"))
         self.assertIn("token=test", url)
+        self.assertEqual(fake.bucket.signed_expiry, 300)
+        self.assertEqual(fake.bucket.signed_options, {"download": True})
 
 
 if __name__ == "__main__":
