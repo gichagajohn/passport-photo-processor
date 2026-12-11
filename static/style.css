@@ -50,3 +50,7 @@
 .result-again{color:#bd6843}
 .footer{background:#fff}
 @media(max-width:560px){.result-main{margin:35px 14px 65px;padding:30px 18px;border-radius:17px}.hero-art{transform:scale(.86)}.nav-cta{padding:9px 14px}}
+
+/* Native button dropzone: reliable keyboard and pointer activation of the file picker. */
+.dropzone{appearance:none;width:100%;padding:20px;color:var(--ink);font:inherit;text-align:center;}
+.dropzone:focus-visible{outline:3px solid #d77b4d;outline-offset:3px}
