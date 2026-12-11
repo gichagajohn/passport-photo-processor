@@ -30,7 +30,8 @@ import zipfile
 from pathlib import Path
 from typing import Dict
 
-from flask import Flask, render_template, request, send_file, abort, url_for, redirect
+from flask import Flask, render_template, request, send_file, abort
+from werkzeug.utils import secure_filename
 
 from processor import (
     COMPRESSION_TARGETS,
@@ -50,6 +51,7 @@ app = Flask(__name__)
 # non-image files sitting in it. 300 MB comfortably covers a few hundred
 # phone photos; raise further if your school's class folders run bigger.
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
+MAX_FILES_PER_BATCH = 200
 
 JOBS_ROOT = Path(tempfile.gettempdir()) / "knec_web_jobs"
 JOBS_ROOT.mkdir(parents=True, exist_ok=True)
@@ -117,6 +119,13 @@ def process():
             error="Please choose at least one .jpg/.jpeg/.png photo to upload.",
         ), 400
 
+    if len(uploaded_files) > MAX_FILES_PER_BATCH:
+        return render_template(
+            "index.html", sizes=list(PASSPORT_SIZES.keys()),
+            compressions=list(COMPRESSION_TARGETS.keys()),
+            error=f"Please process no more than {MAX_FILES_PER_BATCH} photos in one batch.",
+        ), 400
+
     background = request.form.get("background", "white")
     if background not in ("white", "light_blue"):
         background = "white"
@@ -149,12 +158,24 @@ def process():
     output_root.mkdir(parents=True, exist_ok=True)
 
     saved_count = 0
+    used_names = set()
     for uploaded in uploaded_files:
-        filename = Path(uploaded.filename).name  # strip any path components
+        filename = secure_filename(Path(uploaded.filename).name)
+        if not filename:
+            continue
         suffix = Path(filename).suffix.lower()
         if suffix not in SUPPORTED_EXTENSIONS:
             continue
-        uploaded.save(input_dir / filename)
+        # Browsers can upload different folders containing identically named
+        # files. Keep every image rather than silently overwriting earlier ones.
+        stem = Path(filename).stem
+        candidate = filename
+        duplicate_index = 2
+        while candidate.casefold() in used_names:
+            candidate = f"{stem}_{duplicate_index}{suffix}"
+            duplicate_index += 1
+        used_names.add(candidate.casefold())
+        uploaded.save(input_dir / candidate)
         saved_count += 1
 
     if saved_count == 0:
@@ -182,14 +203,16 @@ def process():
             "index.html",
             sizes=list(PASSPORT_SIZES.keys()),
             compressions=list(COMPRESSION_TARGETS.keys()),
-            error=f"Processing failed: {exc}",
+            error="We could not process this batch. Please check that your photos are valid JPG or PNG images and try again.",
         ), 500
 
     output_subfolder = output_root / f"{input_dir.name} PASSPORT"
     zip_path = workdir / "passport_photos.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for item in output_subfolder.iterdir():
-            zf.write(item, arcname=item.name)
+            # Never include internal processing logs in customer downloads.
+            if item.is_file() and item.suffix.lower() in SUPPORTED_EXTENSIONS:
+                zf.write(item, arcname=item.name)
 
     _JOBS[job_id] = {"zip_path": zip_path, "result": result, "workdir": workdir, "created": time.time()}
 
@@ -216,4 +239,4 @@ def download(job_id: str):
 if __name__ == "__main__":
     # debug=True is fine for local testing; a production deployment should
     # run this via gunicorn (see Procfile), not the Flask dev server.
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=False)
