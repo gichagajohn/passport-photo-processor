@@ -31,6 +31,7 @@ import tempfile
 import time
 import uuid
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict
 
@@ -72,14 +73,19 @@ JOB_DB_PATH = JOBS_ROOT / "jobs.sqlite3"
 JOB_MAX_AGE_SECONDS = 60 * 30  # private job files expire after 30 minutes
 
 
-def _connect_job_db():
+@contextmanager
+def _job_db():
     connection = sqlite3.connect(JOB_DB_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
-    return connection
+    try:
+        yield connection
+        connection.commit()
+    finally:
+        connection.close()
 
 
 def _init_job_db() -> None:
-    with _connect_job_db() as connection:
+    with _job_db() as connection:
         connection.execute(
             """CREATE TABLE IF NOT EXISTS jobs (
                 job_id TEXT PRIMARY KEY,
