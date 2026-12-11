@@ -53,14 +53,14 @@ The current application is an early commercial foundation, not yet a complete pa
 2. Add a background worker and queue so long batches do not occupy a web request.
 3. Add authentication, customer accounts, business workspaces and job history.
 4. Add configurable plans, quotas and payment-provider integration.
-5. Add rate limiting, CSRF protection, stronger file-content validation and operational monitoring.
+5. Add rate limiting, CSRF protection and operational monitoring. The current branch now validates image content and rejects unreadable or mismatched files, but these controls do not replace the remaining production safeguards.
 6. Use private object storage with short-lived download links and automated deletion.
-7. Add image previews, print-sheet layouts and document-specific presets with verified country/authority requirements.
+7. Add image previews, print-sheet layouts and document-specific presets with verified country/authority requirements. The Africa-first rollout must use a reviewed country/document requirements catalogue; no unverified dimensions should be labelled official.
 8. Publish a privacy notice, terms of service and a clear retention policy.
 
 ### Temporary-file and deployment note
 
-The current ZIP job registry is in process memory and job files are stored on the host's temporary filesystem. It is suitable for local evaluation and a controlled prototype, but jobs can be lost when the service restarts and multiple application instances will not share the same job registry. Do not treat it as durable customer storage.
+The current ZIP job registry is still in process memory and job files are stored on the host's temporary filesystem. This branch adds cleanup of expired job folders even when their in-memory registry entries were lost during a restart. It does not make job records durable: active jobs can still be lost on restart, and multiple application instances do not share a registry. Do not treat it as durable customer storage.
 
 ## Repository layout
 
