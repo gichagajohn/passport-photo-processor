@@ -23,7 +23,7 @@ cd passport-photo-processor
 python -m venv .venv
 
 # Windows PowerShell
-.venv\Scripts\Activate.ps1
+.venv\\Scripts\\Activate.ps1
 
 # macOS / Linux
 source .venv/bin/activate
@@ -36,19 +36,21 @@ Open http://127.0.0.1:5000.
 
 The first run may download the MediaPipe face model and rembg segmentation model. Allow time and disk space for these downloads.
 
-## Deploying
+## Deploying for free testing
 
-This is a Python web service, not a static GitHub Pages site. Deploy it to a Python-capable host with sufficient RAM for MediaPipe, rembg and ONNX Runtime. A Render Blueprint is included in `render.yaml`; it provisions a Singapore-region web service, uses the `/healthz` health check and prompts for the Supabase server secret without storing it in Git.
+This is a Python web service, not a static GitHub Pages site. A Render Blueprint is included in `render.yaml` and selects the **Free** web-service plan in the Singapore region. It uses the `/healthz` health check and prompts for the Supabase server secret without storing it in Git.
 
-The included Render configuration selects the 1 CPU / 2 GB Standard compute instance. Render currently lists this at US$25/month, before any optional add-ons or taxes. Do not create the Blueprint unless you approve that recurring compute cost. A 512 MB free instance is not the recommended production target for this image-processing workload. See [Render pricing](https://render.com/pricing) and [Render Flask deployment instructions](https://render.com/docs/deploy-flask).
+**This is a temporary testing deployment, not production hosting.** Render Free provides 512 MB RAM, spins the service down after 15 minutes without inbound traffic (the next visit can take about a minute to wake), and has an ephemeral filesystem. Local uploads, temporary files and SQLite changes can disappear when the service restarts, redeploys or spins down. Free services can also be restarted by the platform. See [Render free instance limitations](https://render.com/docs/free) and [Render pricing](https://render.com/pricing).
 
-To deploy, connect the GitHub repository to Render, choose **New + → Blueprint**, review the `framelab` service and its price, then provide `SUPABASE_SECRET_KEY` in Render's secret prompt. The secret is marked `sync: false` in the Blueprint and is never committed to the repository. The live service should not be considered ready until its first deploy succeeds and a real private upload/download test passes.
+The image-processing stack (MediaPipe, rembg and ONNX Runtime) may exceed the Free instance's memory limit, especially for large batches. For initial testing, use a few small JPG/PNG images at a time. If processing runs out of memory, that is a hosting limitation; do not treat it as a defect in the photo-processing workflow. No paid service or add-on is required by this Blueprint.
+
+To deploy, connect the GitHub repository to Render, choose **New + → Blueprint**, review that the service is on the **Free** plan, then provide `SUPABASE_SECRET_KEY` in Render's secret prompt. The secret is marked `sync: false` in the Blueprint and is never committed to the repository. Keep the FrameLab Supabase bucket private. The live service should not be considered ready until its first deploy succeeds and a real private upload/download test passes.
 
 - Build command: `pip install -r requirements.txt`
-- Start command: `gunicorn app:app --workers 1 --threads 4 --timeout 300`
-- Health check: `/`
+- Start command: `gunicorn app:app --workers 1 --threads 2 --timeout 300`
+- Health check: `/healthz`
 
-The included `Procfile` contains the Gunicorn start command. Confirm the host's memory, request timeout, temporary-disk and upload-size limits before opening the service to customers.
+The included `Procfile` contains the Gunicorn start command. Before production, move to a host with sufficient memory and durable storage, then verify upload limits, request timeouts, retention and cleanup behavior.
 
 ## Important production-readiness work
 
