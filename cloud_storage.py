@@ -96,15 +96,19 @@ def get_job(job_id: str) -> dict | None:
 
 
 def create_download_url(storage_path: str) -> str:
-    response = client_response = _client().storage.from_(BUCKET).create_signed_url(
-        storage_path, SIGNED_URL_SECONDS
+    response = _client().storage.from_(BUCKET).create_signed_url(
+        storage_path, SIGNED_URL_SECONDS, options={"download": True}
     )
     payload = _data(response)
     signed = payload.get("signedURL") or payload.get("signedUrl") or payload.get("signed_url")
     if not signed:
         raise RuntimeError("Supabase did not return a signed download URL.")
     base, _secret = _required_settings()
-    return signed if signed.startswith("https://") else urljoin(base, signed.lstrip("/"))
+    if signed.startswith("https://"):
+        return signed
+    if signed.startswith("/object/"):
+        return urljoin(base, "storage/v1" + signed)
+    return urljoin(base, signed.lstrip("/"))
 
 
 def delete_expired_jobs() -> None:
