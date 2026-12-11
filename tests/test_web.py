@@ -28,7 +28,7 @@ class WebSmokeTests(unittest.TestCase):
             content_type="multipart/form-data",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn(b"None of the uploaded files", response.data)
+        self.assertIn(b"No valid JPG or PNG photos", response.data)
 
     def test_file_with_image_extension_but_invalid_content_is_rejected(self):
         response = self.client.post(
@@ -49,6 +49,18 @@ class WebSmokeTests(unittest.TestCase):
             valid, reason = validate_image_file(image_path)
             self.assertFalse(valid)
             self.assertTrue(reason)
+
+    def test_image_validator_rejects_extension_content_mismatch(self):
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            image_path = Path(temp_dir) / "portrait.jpg"
+            Image.new("RGB", (8, 8), "white").save(image_path, format="PNG")
+            valid, reason = validate_image_file(image_path)
+            self.assertFalse(valid)
+            self.assertIn("extension", reason)
 
     def test_unknown_download_is_not_found(self):
         response = self.client.get("/download/not-a-real-job")
