@@ -13,15 +13,11 @@ from typing import Tuple
 import numpy as np
 from PIL import Image, ImageFilter
 
-try:
-    from rembg import remove as rembg_remove
-except ImportError:  # pragma: no cover - surfaced clearly at runtime instead
-    rembg_remove = None
-
-try:
-    import cv2
-except ImportError:  # pragma: no cover - surfaced clearly at runtime instead
-    cv2 = None
+# Heavy ML/runtime dependencies are imported only when a photo is processed.
+# This keeps the free-tier web service lightweight while it is idle.
+_rembg_session = None
+_rembg_remove = None
+_rembg_import_error = None
 
 
 # RGB colours used for passport photo backgrounds.
@@ -89,7 +85,9 @@ def _decontaminate_colors(
     inward from the solid subject colour, removing any background-tinted
     contamination baked into the edge pixels' actual colour (not just their
     transparency). If OpenCV isn't available, returns ``rgb`` unchanged."""
-    if cv2 is None:
+    try:
+        import cv2
+    except ImportError:  # optional edge cleanup; the cutout still works without it
         return rgb
     contaminated_mask = (alpha < threshold).astype(np.uint8) * 255
     if not contaminated_mask.any() or contaminated_mask.all():
@@ -116,29 +114,32 @@ def _refine_alpha_edge(
 
 
 def remove_background(image: Image.Image) -> Image.Image:
-    """Remove the background from ``image`` using rembg, returning an
-    RGBA image with a transparent background around the subject, with the
-    edge colour decontaminated and the alpha refined so no outline/halo
-    remains around the subject."""
-    if rembg_remove is None:
-        raise ImportError(
-            "rembg is not installed. Install it with 'pip install rembg' "
-            "to enable background removal."
-        )
-    result = rembg_remove(image)
+    """Remove background with U2NetP on a bounded preview to reduce peak RAM."""
+    global _rembg_session, _rembg_remove, _rembg_import_error
+    if _rembg_remove is None and _rembg_import_error is None:
+        try:
+            from rembg import new_session, remove
+            _rembg_session = new_session("u2netp")
+            _rembg_remove = remove
+        except Exception as exc:  # noqa: BLE001
+            _rembg_import_error = exc
+            raise RuntimeError("The background-removal model could not be loaded.") from exc
+    if _rembg_import_error is not None:
+        raise RuntimeError("The background-removal model could not be loaded.") from _rembg_import_error
+
+    original = image.convert("RGB")
+    preview = original.copy()
+    preview.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+    result = _rembg_remove(preview, session=_rembg_session)
     if result.mode != "RGBA":
         result = result.convert("RGBA")
+    alpha = result.getchannel("A").resize(original.size, Image.Resampling.BILINEAR)
 
-    arr = np.array(result)
-    rgb = np.ascontiguousarray(arr[..., :3])
-    alpha = arr[..., 3]
-
-    rgb = _decontaminate_colors(rgb, alpha)
-
-    alpha_img = _refine_alpha_edge(Image.fromarray(alpha))
-    refined_alpha = np.array(alpha_img)
-
-    out = np.dstack([rgb, refined_alpha])
+    rgb = np.ascontiguousarray(np.asarray(original))
+    alpha_array = np.asarray(alpha)
+    rgb = _decontaminate_colors(rgb, alpha_array)
+    alpha_img = _refine_alpha_edge(alpha)
+    out = np.dstack([rgb, np.asarray(alpha_img)])
     return Image.fromarray(out, "RGBA")
 
 

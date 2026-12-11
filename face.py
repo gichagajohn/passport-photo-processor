@@ -31,20 +31,13 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-try:
-    import mediapipe as mp
-    from mediapipe.tasks.python import BaseOptions
-    from mediapipe.tasks.python.vision import (
-        FaceDetector as _MPFaceDetector,
-        FaceDetectorOptions,
-        RunningMode,
-    )
-except ImportError:  # pragma: no cover - surfaced clearly at runtime instead
-    mp = None
-    BaseOptions = None
-    _MPFaceDetector = None
-    FaceDetectorOptions = None
-    RunningMode = None
+# MediaPipe is imported only when a batch starts, not during web startup.
+mp = None
+BaseOptions = None
+_MPFaceDetector = None
+FaceDetectorOptions = None
+RunningMode = None
+_mediapipe_import_attempted = False
 
 
 MODEL_FILENAME = "blaze_face_short_range.tflite"
@@ -131,12 +124,28 @@ class FaceDetector:
     """
 
     def __init__(self, min_detection_confidence: float = 0.5) -> None:
+        global mp, BaseOptions, _MPFaceDetector, FaceDetectorOptions, RunningMode
+        global _mediapipe_import_attempted
+        if not _mediapipe_import_attempted:
+            _mediapipe_import_attempted = True
+            try:
+                import mediapipe as _mp
+                from mediapipe.tasks.python import BaseOptions as _BaseOptions
+                from mediapipe.tasks.python.vision import (
+                    FaceDetector as _Detector,
+                    FaceDetectorOptions as _Options,
+                    RunningMode as _RunningMode,
+                )
+                mp, BaseOptions = _mp, _BaseOptions
+                _MPFaceDetector = _Detector
+                FaceDetectorOptions, RunningMode = _Options, _RunningMode
+            except ImportError as exc:
+                raise ImportError(
+                    "mediapipe is not installed. Install it with "
+                    "'pip install mediapipe' to enable face detection."
+                ) from exc
         if mp is None or _MPFaceDetector is None:
-            raise ImportError(
-                "mediapipe is not installed. Install it with "
-                "'pip install mediapipe' to enable face detection."
-            )
-
+            raise ImportError("MediaPipe face detection is unavailable.")
         model_path = _ensure_model_path()
         options = FaceDetectorOptions(
             base_options=BaseOptions(model_asset_path=str(model_path)),
