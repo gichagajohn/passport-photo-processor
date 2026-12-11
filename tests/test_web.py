@@ -83,6 +83,10 @@ class WebSmokeTests(unittest.TestCase):
             self.assertFalse(valid)
             self.assertIn("extension", reason)
 
+    def test_invalid_job_id_is_rejected_without_database_lookup(self):
+        from app import _get_job
+        self.assertIsNone(_get_job("../not-a-job"))
+
     def test_unknown_download_is_not_found(self):
         response = self.client.get("/download/not-a-real-job")
         self.assertEqual(response.status_code, 404)
