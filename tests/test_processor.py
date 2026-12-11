@@ -9,6 +9,25 @@ from processor import BatchProcessor, ProcessingSettings
 
 
 class BatchProcessorPipelineTests(unittest.TestCase):
+    def test_png_input_gets_jpeg_extension_for_jpeg_output(self):
+        from processor import _jpeg_output_path
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output = root / "output"
+            output.mkdir()
+            self.assertEqual(_jpeg_output_path(root / "portrait.png", output).name, "portrait.jpg")
+
+    def test_jpeg_output_names_avoid_collisions(self):
+        from processor import _jpeg_output_path
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            output = root / "output"
+            output.mkdir()
+            (output / "portrait.jpg").write_bytes(b"existing")
+            self.assertEqual(_jpeg_output_path(root / "portrait.png", output).name, "portrait_2.jpg")
+
     def test_process_single_runs_background_stage_before_face_detection(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
