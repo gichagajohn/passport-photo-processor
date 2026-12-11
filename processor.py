@@ -37,7 +37,7 @@ from typing import Callable, Dict, Optional, Tuple
 import numpy as np
 from PIL import Image
 
-from background import apply_solid_background, remove_background
+from background import apply_solid_background, process_background, remove_background
 from face import DetectedFace, FaceDetector
 from jpeg_compression import compress_to_target
 from utils import (
