@@ -2,6 +2,7 @@ import io
 import unittest
 
 from app import app
+from image_validation import validate_image_file
 
 
 class WebSmokeTests(unittest.TestCase):
@@ -28,6 +29,26 @@ class WebSmokeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn(b"None of the uploaded files", response.data)
+
+    def test_file_with_image_extension_but_invalid_content_is_rejected(self):
+        response = self.client.post(
+            "/process",
+            data={"photos": (io.BytesIO(b"this is not a real image"), "fake.jpg")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"No valid JPG or PNG photos", response.data)
+
+    def test_image_validator_rejects_invalid_bytes(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            image_path = Path(temp_dir) / "broken.png"
+            image_path.write_bytes(b"not a png")
+            valid, reason = validate_image_file(image_path)
+            self.assertFalse(valid)
+            self.assertTrue(reason)
 
     def test_unknown_download_is_not_found(self):
         response = self.client.get("/download/not-a-real-job")
