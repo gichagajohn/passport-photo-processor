@@ -23,15 +23,19 @@ other. Jobs older than JOB_MAX_AGE_SECONDS are swept on every request.
 from __future__ import annotations
 
 import json
+import os
+import re
+import sqlite3
 import shutil
 import tempfile
 import time
 import uuid
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict
 
-from flask import Flask, render_template, request, send_file, abort
+from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
 from image_validation import validate_image_file
@@ -59,12 +63,77 @@ MAX_FILES_PER_BATCH = 200
 PROFILE_CONFIG_PATH = Path(__file__).with_name("photo_profiles.json")
 PHOTO_PROFILES = {item["id"]: item for item in json.loads(PROFILE_CONFIG_PATH.read_text(encoding="utf-8"))["profiles"]}
 
-JOBS_ROOT = Path(tempfile.gettempdir()) / "knec_web_jobs"
+# Configure this directory on a persistent disk in production. The default
+# lives under Flask's instance directory and survives ordinary process restarts.
+JOBS_ROOT = Path(os.environ.get(
+    "FRAMELAB_JOB_DIR", Path(__file__).with_name("instance") / "framelab_jobs"
+)).expanduser().resolve()
 JOBS_ROOT.mkdir(parents=True, exist_ok=True)
-JOB_MAX_AGE_SECONDS = 60 * 30  # sweep zips older than 30 minutes
+JOB_DB_PATH = JOBS_ROOT / "jobs.sqlite3"
+JOB_MAX_AGE_SECONDS = 60 * 30  # private job files expire after 30 minutes
 
-# In-memory job registry: job_id -> {"zip_path": Path, "result": ProcessingResult, "created": float}
-_JOBS: Dict[str, dict] = {}
+
+@contextmanager
+def _job_db():
+    connection = sqlite3.connect(JOB_DB_PATH, timeout=10)
+    connection.row_factory = sqlite3.Row
+    try:
+        yield connection
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _init_job_db() -> None:
+    with _job_db() as connection:
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS jobs (
+                job_id TEXT PRIMARY KEY,
+                created REAL NOT NULL,
+                total INTEGER NOT NULL,
+                successful INTEGER NOT NULL,
+                skipped INTEGER NOT NULL,
+                failed INTEGER NOT NULL,
+                elapsed_seconds REAL NOT NULL
+            )"""
+        )
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created)")
+
+
+def _store_job(job_id: str, result: ProcessingResult, created: float) -> None:
+    with _job_db() as connection:
+        connection.execute(
+            """INSERT OR REPLACE INTO jobs
+               (job_id, created, total, successful, skipped, failed, elapsed_seconds)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (job_id, created, result.total, result.successful, result.skipped,
+             result.failed, result.elapsed_seconds),
+        )
+
+
+def _get_job(job_id: str):
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id or ""):
+        return None
+    with _job_db() as connection:
+        row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+    if row is None:
+        return None
+    workdir = JOBS_ROOT / job_id
+    zip_path = workdir / "passport_photos.zip"
+    if not zip_path.is_file() or not zip_path.resolve().is_relative_to(JOBS_ROOT):
+        return None
+    return {
+        "zip_path": zip_path,
+        "workdir": workdir,
+        "created": row["created"],
+        "result": ProcessingResult(
+            total=row["total"], successful=row["successful"], skipped=row["skipped"],
+            failed=row["failed"], elapsed_seconds=row["elapsed_seconds"],
+        ),
+    }
+
+
+_init_job_db()
 
 
 
@@ -93,17 +162,18 @@ def _sweep_old_jobs() -> None:
     the start of every request handler so nothing needs a background
     scheduler for a small demo deployment."""
     now = time.time()
-    stale_ids = [
-        job_id for job_id, info in _JOBS.items()
-        if now - info["created"] > JOB_MAX_AGE_SECONDS
-    ]
-    for job_id in stale_ids:
-        info = _JOBS.pop(job_id, None)
-        if info and info["workdir"].exists():
-            shutil.rmtree(info["workdir"], ignore_errors=True)
+    cutoff = now - JOB_MAX_AGE_SECONDS
+    with _job_db() as connection:
+        expired = connection.execute(
+            "SELECT job_id FROM jobs WHERE created < ?", (cutoff,)
+        ).fetchall()
+        connection.execute("DELETE FROM jobs WHERE created < ?", (cutoff,))
+    for row in expired:
+        workdir = JOBS_ROOT / row["job_id"]
+        if workdir.exists() and workdir.is_dir() and not workdir.is_symlink():
+            shutil.rmtree(workdir, ignore_errors=True)
 
-    # Also sweep orphaned folders left behind by a process restart. The
-    # in-memory registry is intentionally not treated as durable storage.
+    # Also sweep orphaned folders left behind by a crash before the DB write.
     for workdir in JOBS_ROOT.iterdir():
         try:
             if workdir.is_dir() and not workdir.is_symlink():
@@ -261,20 +331,25 @@ def process():
             if item.is_file() and item.suffix.lower() in SUPPORTED_EXTENSIONS:
                 zf.write(item, arcname=item.name)
 
-    _JOBS[job_id] = {"zip_path": zip_path, "result": result, "workdir": workdir, "created": time.time()}
+    _store_job(job_id, result, time.time())
 
-    return render_template(
-        "result.html",
-        result=result,
-        job_id=job_id,
-    )
+    return redirect(url_for("job_results", job_id=job_id))
+
+
+@app.route("/results/<job_id>", methods=["GET"])
+def job_results(job_id: str):
+    _sweep_old_jobs()
+    info = _get_job(job_id)
+    if info is None:
+        abort(404, description="This result has expired. Please process your photos again.")
+    return render_template("result.html", result=info["result"], job_id=job_id)
 
 
 @app.route("/download/<job_id>", methods=["GET"])
 def download(job_id: str):
     _sweep_old_jobs()
-    info = _JOBS.get(job_id)
-    if info is None or not info["zip_path"].exists():
+    info = _get_job(job_id)
+    if info is None:
         abort(404, description="This download has expired. Please process your photos again.")
     return send_file(
         info["zip_path"],
