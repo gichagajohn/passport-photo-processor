@@ -50,11 +50,11 @@ The included `Procfile` contains the Gunicorn start command. Confirm the host's 
 
 The current application is an early commercial foundation, not yet a complete paid SaaS. Before accepting payments or large customer batches, complete these items:
 
-1. Move job metadata and status out of process memory into durable storage.
+1. Move job metadata into the SQLite job registry (implemented in this milestone); configure `FRAMELAB_JOB_DIR` to a persistent disk path so both metadata and ZIPs survive ordinary process restarts. A single shared persistent filesystem is still required; this is not multi-instance object storage.
 2. Add a background worker and queue so long batches do not occupy a web request.
 3. Add authentication, customer accounts, business workspaces and job history.
 4. Add configurable plans, quotas and payment-provider integration.
-5. Add rate limiting, CSRF protection and operational monitoring. The current branch now validates image content and rejects unreadable or mismatched files, but these controls do not replace the remaining production safeguards.
+5. Add rate limiting, CSRF protection and operational monitoring. The app now validates image content and rejects unreadable or mismatched files, but these controls do not replace the remaining production safeguards.
 6. Use private object storage with short-lived download links and automated deletion.
 7. Add image previews and print-sheet layouts. Country/document profiles are stored in `photo_profiles.json` and must be verified against issuing-authority requirements before being labelled official. The first profile is specifically for the Kenya eCitizen registration photograph, not a general Kenyan passport-application preset.
 8. Publish a privacy notice, terms of service and a clear retention policy.
