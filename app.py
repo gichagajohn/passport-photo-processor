@@ -101,7 +101,7 @@ def _init_job_db() -> None:
 
 
 def _store_job(job_id: str, result: ProcessingResult, created: float) -> None:
-    with _connect_job_db() as connection:
+    with _job_db() as connection:
         connection.execute(
             """INSERT OR REPLACE INTO jobs
                (job_id, created, total, successful, skipped, failed, elapsed_seconds)
@@ -114,7 +114,7 @@ def _store_job(job_id: str, result: ProcessingResult, created: float) -> None:
 def _get_job(job_id: str):
     if not re.fullmatch(r"[a-f0-9]{32}", job_id or ""):
         return None
-    with _connect_job_db() as connection:
+    with _job_db() as connection:
         row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
     if row is None:
         return None
@@ -163,7 +163,7 @@ def _sweep_old_jobs() -> None:
     scheduler for a small demo deployment."""
     now = time.time()
     cutoff = now - JOB_MAX_AGE_SECONDS
-    with _connect_job_db() as connection:
+    with _job_db() as connection:
         expired = connection.execute(
             "SELECT job_id FROM jobs WHERE created < ?", (cutoff,)
         ).fetchall()
