@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "description": "Configurable document photo output profiles. Add a profile only after checking the issuing authority's published requirements. Dimensions are pixels in width,height order.",
+  "profiles": [
+    {
+      "id": "kenya_ecitizen_registration",
+      "country_code": "KE",
+      "country": "Kenya",
+      "label": "Kenya eCitizen registration photo — 5.5 × 5.5 cm",
+      "document_type": "eCitizen registration photograph",
+      "dimensions_px": [
+        207,
+        207
+      ],
+      "background": "white",
+      "colour": true,
+      "face_occupancy_percent": [
+        70,
+        80
+      ],
+      "photo_recency_months": 6,
+      "status": "official_source_published",
+      "source_name": "Government of Kenya eCitizen — Photo requirements, during Registration",
+      "source_url": "https://immigration.ecitizen.go.ke/index.php?id=9",
+      "source_last_checked": "2026-12-11",
+      "note": "The eCitizen registration guidance specifies a colour photograph, white background, close-up of head and top of shoulders, face occupying 70–80%, and 5.5 cm × 5.5 cm (207 px × 207 px). This profile is for registration only; it is not represented as the Kenyan passport application upload specification."
+    }
+  ]
+}
