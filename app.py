@@ -23,6 +23,7 @@ other. Jobs older than JOB_MAX_AGE_SECONDS are swept on every request.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -57,6 +58,7 @@ from processor import (
 from utils import SUPPORTED_EXTENSIONS
 
 app = Flask(__name__)
+logger = logging.getLogger(__name__)
 
 # Cap total upload size per request. Raised from 50 MB -> 300 MB: a whole
 # class folder (selected via the folder picker) uploads everything before
@@ -339,7 +341,11 @@ def process():
 
     try:
         result: ProcessingResult = BatchProcessor(settings).run()
-    except Exception as exc:  # noqa: BLE001 - never let a bad batch 500 silently
+    except Exception:  # noqa: BLE001 - keep details in server logs, not customer output
+        logger.exception(
+            "FrameLab batch processing failed (job_id=%s, valid_files=%s)",
+            job_id, saved_count,
+        )
         shutil.rmtree(workdir, ignore_errors=True)
         return render_template(
             "index.html",
