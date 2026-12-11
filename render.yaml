@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: framelab
+    runtime: python
+    region: singapore
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 2 --timeout 300
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: FRAMELAB_STORAGE_BACKEND
+        value: supabase
+      - key: SUPABASE_URL
+        value: https://acsyiecipmdypnuwchrl.supabase.co
+      - key: SUPABASE_SECRET_KEY
+        sync: false
