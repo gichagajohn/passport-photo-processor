@@ -1,146 +1,82 @@
-# KNEC Passport Photo Processor -- Web Version
+# FrameLab — Passport & ID Photo Studio
 
-A browser-based version of the desktop KNEC Passport Photo Processor.
-Same pipeline (background removal, MediaPipe face detection, passport
-cropping, compression) -- just a Flask upload form instead of a
-CustomTkinter window, so it can run locally in a browser tab **and** be
-deployed as a live demo for a portfolio.
+FrameLab is a browser-based photo preparation studio for individuals, schools, cybercafés and photography businesses. It turns portrait photos into consistently framed, background-cleaned, compressed passport and ID images.
 
-\---
+## Current capabilities
 
-## Part 1: Run it locally for testing
+- Batch upload of JPG, JPEG and PNG photos, including folder selection in supported browsers.
+- Background replacement (white or light blue).
+- Face detection and automatic portrait framing with MediaPipe.
+- Preset and custom output dimensions.
+- JPEG compression to a selected maximum file-size target.
+- Batch summary and ZIP download.
+- Responsive customer-facing studio interface.
+
+## Run locally
+
+Requirements: Python 3.11 or 3.12 recommended. Image-processing dependencies may require a recent 64-bit Python environment.
 
 ```bash
-cd webapp
-python -m venv venv
+git clone https://github.com/gichagajohn/passport-photo-processor.git
+cd passport-photo-processor
+python -m venv .venv
 
-# Windows
-venv\\\\Scripts\\\\activate
-# macOS/Linux
-source venv/bin/activate
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
+# macOS / Linux
+source .venv/bin/activate
 
 pip install -r requirements.txt
 python app.py
 ```
 
-Then open **http://localhost:5000** in your browser.
+Open http://127.0.0.1:5000.
 
-* Upload a few `.jpg`/`.jpeg`/`.png` photos, pick your options, click
-**Process Photos**.
-* You'll land on a results page with a summary and a **Download
-passport\_photos.zip** button.
-* The first run will download two one-time model files in the
-background (MediaPipe's face model, \~230 KB, and rembg's background
-removal model, \~170 MB) -- this can take a minute depending on your
-connection; every run after that is fast.
+The first run may download the MediaPipe face model and rembg segmentation model. Allow time and disk space for these downloads.
 
-This local version is capped at 50 MB per upload batch (see
-`MAX\\\_CONTENT\\\_LENGTH` in `app.py` -- raise it if you need bigger batches
-for your own testing).
+## Deploying
 
-\---
+This is a Python web service, not a static GitHub Pages site. Deploy it to a Python-capable host with sufficient RAM and disk for MediaPipe, rembg and ONNX Runtime.
 
-## Part 2: Putting it on GitHub for your portfolio
+- Build command: `pip install -r requirements.txt`
+- Start command: `gunicorn app:app --workers 1 --threads 4 --timeout 300`
+- Health check: `/`
 
-**Important thing to know first:** GitHub itself (via GitHub Pages) can
-only serve static files -- HTML/CSS/JS with no backend. It **cannot**
-run this Flask app directly, because this app needs a real Python
-process (and \~1-2 GB of RAM for MediaPipe/rembg/onnxruntime).
+The included `Procfile` contains the Gunicorn start command. Confirm the host's memory, request timeout, temporary-disk and upload-size limits before opening the service to customers.
 
-The standard, completely normal pattern for a portfolio project like
-this is:
+## Important production-readiness work
 
-* **Code lives on GitHub** (so people can read/clone it, and it shows
-up on your profile).
-* **A free hosting service actually runs it**, and you link the live
-URL from your GitHub README and portfolio.
+The current application is an early commercial foundation, not yet a complete paid SaaS. Before accepting payments or large customer batches, complete these items:
 
-This repo is already set up for that. Recommended host: **Render**
-(simplest free-tier setup for a Flask app with native dependencies).
+1. Move job metadata and status out of process memory into durable storage.
+2. Add a background worker and queue so long batches do not occupy a web request.
+3. Add authentication, customer accounts, business workspaces and job history.
+4. Add configurable plans, quotas and payment-provider integration.
+5. Add rate limiting, CSRF protection, stronger file-content validation and operational monitoring.
+6. Use private object storage with short-lived download links and automated deletion.
+7. Add image previews, print-sheet layouts and document-specific presets with verified country/authority requirements.
+8. Publish a privacy notice, terms of service and a clear retention policy.
 
-### Steps to deploy on Render
+### Temporary-file and deployment note
 
-1. Push this `webapp/` folder to a GitHub repository.
-2. Go to [render.com](https://render.com), sign up (free), click
-**New +** -> **Web Service**.
-3. Connect your GitHub repo.
-4. Configure:
+The current ZIP job registry is in process memory and job files are stored on the host's temporary filesystem. It is suitable for local evaluation and a controlled prototype, but jobs can be lost when the service restarts and multiple application instances will not share the same job registry. Do not treat it as durable customer storage.
 
-   * **Root Directory:** `webapp` (if this folder isn't the repo root)
-   * **Runtime:** Python 3
-   * **Build Command:** `pip install -r requirements.txt`
-   * **Start Command:** `gunicorn app:app --workers 1 --threads 4 --timeout 300`
-(this is already saved in the `Procfile`, so Render may auto-detect it)
-   * **Instance Type:** at minimum the free tier; if MediaPipe/rembg
-run out of memory on the free tier, upgrade to the smallest paid
-tier (usually a couple of dollars/month) -- these libraries are
-genuinely memory-hungry.
-5. Click **Create Web Service**. First deploy takes a few minutes
-(installing mediapipe/onnxruntime/rembg is a large download).
-6. Once live, Render gives you a URL like
-`https://knec-passport-processor.onrender.com` -- put that in your
-GitHub README and portfolio.
-
-### Alternative hosts
-
-* **Railway** (railway.app) -- similar free-tier flow, also
-Procfile-compatible.
-* **PythonAnywhere** -- works, but their free tier has stricter CPU/
-memory limits that may struggle with mediapipe + rembg together.
-* **Fly.io** -- more configuration (a `fly.toml` + Dockerfile) but more
-control over memory allocation if the above free tiers are too tight.
-
-### A note on the free tier and cold starts
-
-Free tiers on Render/Railway "spin down" the app after a period of no
-traffic, and the first request after that takes 30-60 seconds to wake
-back up. This is normal and expected for a portfolio demo -- just
-something to mention if a visitor says "it seemed slow at first."
-
-### If you want an actually-static GitHub Pages page too
-
-Nothing stops you from **also** creating a simple static landing page
-(GitHub Pages) with screenshots, a description, and a big "Try the live
-demo" button linking to your Render URL -- that's a common and
-effective portfolio pattern, and it's just plain HTML, no Flask needed
-for that landing page itself.
-
-\---
-
-## Project Structure
+## Repository layout
 
 ```
-webapp/
-    app.py              Flask routes: upload form, processing, download
-    processor.py         Same batch pipeline as the desktop app
-    background.py        Same rembg background removal + colour compositing
-    face.py               Same MediaPipe face detection wrapper
-    compression.py        Same binary-search JPEG compression
-    utils.py              Same shared helpers
-    templates/
-        index.html        Upload form
-        result.html        Summary + download page
-    static/
-        style.css
-    requirements.txt
-    Procfile              For gunicorn-based deployment (Render/Railway)
-    README.md
+app.py                 Flask routes and temporary batch lifecycle
+processor.py           Batch processing pipeline
+background.py          Background removal and colour compositing
+face.py                MediaPipe face detection
+jpeg_compression.py    JPEG size targeting
+utils.py               Image loading, discovery and logging helpers
+templates/             Customer upload and result pages
+static/style.css       Responsive FrameLab visual system
+tests/                 Automated web smoke tests
+.github/workflows/     Continuous integration
 ```
 
-\---
+## Privacy and photo handling
 
-## Differences from the desktop app
-
-* **No persistent settings** -- each visitor starts fresh (a stateless
-web app doesn't remember one person's last folder choice the way a
-desktop app can).
-* **Upload/download instead of folders** -- you select files from your
-device instead of pointing at a local folder, and get a zip back
-instead of files written to a chosen output folder.
-* **One batch per request** -- processing happens synchronously while
-you wait, with the results page appearing once it's done. For a
-demo/testing batch of a handful to a few dozen photos this is
-fine; a very large batch (hundreds of photos) would benefit from a
-background job queue instead, which is a reasonable next step if you
-outgrow this.
-
+Passport and identity photos can contain sensitive personal information. Only upload images you are authorised to process. The prototype processes files temporarily; production deployment must implement and clearly communicate a tested retention/deletion policy before handling real customer traffic.
