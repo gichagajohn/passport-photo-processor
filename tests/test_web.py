@@ -19,6 +19,8 @@ class WebSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Photo-ready", response.data)
         self.assertIn(b"Add your photos", response.data)
+        self.assertIn(b'id="photo-previews"', response.data)
+        self.assertIn(b"Previewing your selected photos.", response.data)
 
     def test_kenya_profile_is_visible_on_homepage(self):
         response = self.client.get("/")
