@@ -38,7 +38,11 @@ The first run may download the MediaPipe face model and rembg segmentation model
 
 ## Deploying
 
-This is a Python web service, not a static GitHub Pages site. Deploy it to a Python-capable host with sufficient RAM and disk for MediaPipe, rembg and ONNX Runtime.
+This is a Python web service, not a static GitHub Pages site. Deploy it to a Python-capable host with sufficient RAM for MediaPipe, rembg and ONNX Runtime. A Render Blueprint is included in `render.yaml`; it provisions a Singapore-region web service, uses the `/healthz` health check and prompts for the Supabase server secret without storing it in Git.
+
+The included Render configuration selects the 1 CPU / 2 GB Standard compute instance. Render currently lists this at US$25/month, before any optional add-ons or taxes. Do not create the Blueprint unless you approve that recurring compute cost. A 512 MB free instance is not the recommended production target for this image-processing workload. See [Render pricing](https://render.com/pricing) and [Render Flask deployment instructions](https://render.com/docs/deploy-flask).
+
+To deploy, connect the GitHub repository to Render, choose **New + → Blueprint**, review the `framelab` service and its price, then provide `SUPABASE_SECRET_KEY` in Render's secret prompt. The secret is marked `sync: false` in the Blueprint and is never committed to the repository. The live service should not be considered ready until its first deploy succeeds and a real private upload/download test passes.
 
 - Build command: `pip install -r requirements.txt`
 - Start command: `gunicorn app:app --workers 1 --threads 4 --timeout 300`
