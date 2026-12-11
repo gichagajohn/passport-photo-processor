@@ -181,7 +181,6 @@ def _sweep_old_jobs() -> None:
     """Remove expired jobs from the configured storage backend."""
     if cloud_storage_enabled():
         delete_expired_jobs()
-        return
     now = time.time()
     cutoff = now - JOB_MAX_AGE_SECONDS
     with _job_db() as connection:
@@ -364,8 +363,9 @@ def process():
                 photo_profiles=list(PHOTO_PROFILES.values()),
                 error="We could not securely save your results. Please try again in a moment.",
             ), 503
-        # The ZIP now lives in the private bucket; remove the local copy.
-        zip_path.unlink(missing_ok=True)
+        # The ZIP now lives in the private bucket. Remove the entire local
+        # workspace so uploaded source portraits do not linger on disk.
+        shutil.rmtree(workdir, ignore_errors=True)
     else:
         _store_job(job_id, result, created)
 
