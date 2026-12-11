@@ -14,6 +14,11 @@ class WebSmokeTests(unittest.TestCase):
         app.config.update(TESTING=True)
         self.client = app.test_client()
 
+    def test_health_check_is_lightweight(self):
+        response = self.client.get("/healthz")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, b"ok")
+
     def test_homepage_renders_studio(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
