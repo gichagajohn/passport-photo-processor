@@ -51,7 +51,7 @@ class FakeBucket:
         return {}
 
     def create_signed_url(self, path, expires):
-        return {"signedURL": f"/storage/v1/object/sign/framelab-private/{path}?token=test"}
+        return {"signedURL": f"/object/sign/framelab-private/{path}?token=test"}
 
 
 class FakeClient:
