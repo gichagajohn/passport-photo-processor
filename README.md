@@ -8,6 +8,7 @@ FrameLab is a browser-based photo preparation studio for individuals, schools, c
 - Background replacement (white or light blue).
 - Face detection and automatic portrait framing with MediaPipe.
 - Preset and custom output dimensions.
+- A configurable country/document profile catalogue, starting with the Kenya eCitizen registration photograph profile.
 - JPEG compression to a selected maximum file-size target.
 - Batch summary and ZIP download.
 - Responsive customer-facing studio interface.
@@ -55,7 +56,7 @@ The current application is an early commercial foundation, not yet a complete pa
 4. Add configurable plans, quotas and payment-provider integration.
 5. Add rate limiting, CSRF protection and operational monitoring. The current branch now validates image content and rejects unreadable or mismatched files, but these controls do not replace the remaining production safeguards.
 6. Use private object storage with short-lived download links and automated deletion.
-7. Add image previews, print-sheet layouts and document-specific presets with verified country/authority requirements. The Africa-first rollout must use a reviewed country/document requirements catalogue; no unverified dimensions should be labelled official.
+7. Add image previews and print-sheet layouts. Country/document profiles are stored in `photo_profiles.json` and must be verified against issuing-authority requirements before being labelled official. The first profile is specifically for the Kenya eCitizen registration photograph, not a general Kenyan passport-application preset.
 8. Publish a privacy notice, terms of service and a clear retention policy.
 
 ### Temporary-file and deployment note
@@ -66,6 +67,7 @@ The current ZIP job registry is still in process memory and job files are stored
 
 ```
 app.py                 Flask routes and temporary batch lifecycle
+photo_profiles.json   Country/document-specific output profiles and source notes
 processor.py           Batch processing pipeline
 background.py          Background removal and colour compositing
 face.py                MediaPipe face detection
