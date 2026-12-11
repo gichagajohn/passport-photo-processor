@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict
 
-from flask import Flask, render_template, request, send_file, abort
+from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
 from image_validation import validate_image_file
@@ -333,11 +333,7 @@ def process():
 
     _store_job(job_id, result, time.time())
 
-    return render_template(
-        "result.html",
-        result=result,
-        job_id=job_id,
-    )
+    return redirect(url_for("job_results", job_id=job_id))
 
 
 @app.route("/results/<job_id>", methods=["GET"])
