@@ -33,6 +33,8 @@ from typing import Dict
 from flask import Flask, render_template, request, send_file, abort
 from werkzeug.utils import secure_filename
 
+from image_validation import validate_image_file
+
 from processor import (
     COMPRESSION_TARGETS,
     PASSPORT_SIZES,
@@ -74,6 +76,19 @@ def _sweep_old_jobs() -> None:
         info = _JOBS.pop(job_id, None)
         if info and info["workdir"].exists():
             shutil.rmtree(info["workdir"], ignore_errors=True)
+
+    # Also sweep orphaned folders left behind by a process restart. The
+    # in-memory registry is intentionally not treated as durable storage.
+    for workdir in JOBS_ROOT.iterdir():
+        try:
+            if workdir.is_dir() and not workdir.is_symlink():
+                age = now - workdir.stat().st_mtime
+                if age > JOB_MAX_AGE_SECONDS:
+                    shutil.rmtree(workdir, ignore_errors=True)
+        except OSError:
+            # A concurrent cleanup or filesystem issue should not break
+            # an otherwise healthy request.
+            continue
 
 
 @app.errorhandler(413)
@@ -175,7 +190,12 @@ def process():
             candidate = f"{stem}_{duplicate_index}{suffix}"
             duplicate_index += 1
         used_names.add(candidate.casefold())
-        uploaded.save(input_dir / candidate)
+        destination = input_dir / candidate
+        uploaded.save(destination)
+        is_valid, _reason = validate_image_file(destination)
+        if not is_valid:
+            destination.unlink(missing_ok=True)
+            continue
         saved_count += 1
 
     if saved_count == 0:
@@ -184,7 +204,7 @@ def process():
             "index.html",
             sizes=list(PASSPORT_SIZES.keys()),
             compressions=list(COMPRESSION_TARGETS.keys()),
-            error="None of the uploaded files were .jpg/.jpeg/.png images.",
+            error="No valid JPG or PNG photos were found. Check that the files are real, readable images and try again.",
         ), 400
 
     settings = ProcessingSettings(
@@ -225,6 +245,7 @@ def process():
 
 @app.route("/download/<job_id>", methods=["GET"])
 def download(job_id: str):
+    _sweep_old_jobs()
     info = _JOBS.get(job_id)
     if info is None or not info["zip_path"].exists():
         abort(404, description="This download has expired. Please process your photos again.")
