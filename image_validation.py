@@ -13,6 +13,7 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 
 ALLOWED_FORMATS = {"JPEG", "PNG"}
+EXTENSION_FORMATS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}
 MAX_IMAGE_PIXELS = 40_000_000
 
 
@@ -22,8 +23,9 @@ def validate_image_file(path: str | Path) -> tuple[bool, str]:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(path) as image:
-                if image.format not in ALLOWED_FORMATS:
-                    return False, "Unsupported image format."
+                expected_format = EXTENSION_FORMATS.get(Path(path).suffix.lower())
+                if image.format not in ALLOWED_FORMATS or image.format != expected_format:
+                    return False, "Image content does not match its file extension."
                 width, height = image.size
                 if width < 1 or height < 1:
                     return False, "Image dimensions are invalid."
