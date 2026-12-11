@@ -35,7 +35,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict
 
-from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from flask import Flask, Response, abort, redirect, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
 from image_validation import validate_image_file
@@ -204,6 +204,12 @@ def _sweep_old_jobs() -> None:
             # A concurrent cleanup or filesystem issue should not break
             # an otherwise healthy request.
             continue
+
+
+@app.route("/healthz", methods=["GET"])
+def healthz():
+    """Lightweight platform health check; does not depend on storage credentials."""
+    return Response("ok", status=200, mimetype="text/plain")
 
 
 @app.errorhandler(413)
