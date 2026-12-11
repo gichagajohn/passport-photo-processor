@@ -1,213 +1,36 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Passport Photo Processor</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101827"><meta name="description" content="Create clean, correctly sized passport, ID and school photos online."><title>FrameLab — Passport & ID Photo Studio</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
 <body>
-    <div class="container">
-        <span class="eyebrow">Batch Processing &middot; KNEC Format</span>
-        <h1>Passport Photo Processor</h1>
-        <p class="subtitle">
-            Upload student photos, choose your options, and download
-            KNEC-ready passport photos as a zip.
-        </p>
-
-        {% if error %}
-        <div class="alert alert-error">{{ error }}</div>
-        {% endif %}
-
-        <form action="{{ url_for('process') }}" method="post" enctype="multipart/form-data">
-
-            <div class="field-group">
-                <label>Student Photos (.jpg, .jpeg, .png)</label>
-
-                <div class="radio-row">
-                    <label class="radio-option">
-                        <input type="radio" name="upload_mode" value="files" checked
-                               onchange="setUploadMode('files')"> Select Files
-                    </label>
-                    <label class="radio-option">
-                        <input type="radio" name="upload_mode" value="folder"
-                               onchange="setUploadMode('folder')"> Select Folder
-                    </label>
-                </div>
-
-                <div class="upload-zone">
-                    <span class="corner-tl"></span>
-                    <span class="corner-br"></span>
-                    <div class="guide-silhouette" aria-hidden="true">
-                        <svg viewBox="0 0 54 66" xmlns="http://www.w3.org/2000/svg">
-                            <ellipse cx="27" cy="20" rx="13" ry="16" fill="none" stroke="#7d6a45" stroke-width="1.5"/>
-                            <path d="M6 66 C6 44 16 36 27 36 C38 36 48 44 48 66" fill="none" stroke="#7d6a45" stroke-width="1.5"/>
-                        </svg>
-                    </div>
-
-                    <input type="file" id="photos-files" name="photos"
-                           accept=".jpg,.jpeg,.png" multiple required>
-                    <input type="file" id="photos-folder" name="photos"
-                           accept=".jpg,.jpeg,.png"
-                           webkitdirectory mozdirectory directory multiple
-                           disabled style="display:none;">
-
-                    <p class="upload-hint" id="upload-count"></p>
-                    <p class="upload-hint" id="size-warning" style="display:none;"></p>
-                    <p class="upload-hint" id="folder-note" style="display:none;">
-                        Folder selection works in Chrome, Edge, and current Firefox.
-                        If your browser doesn't support it, switch back to
-                        "Select Files" and select all the photos at once instead.
-                    </p>
-                </div>
-            </div>
-
-            <div class="field-group">
-                <label>Background</label>
-                <div class="radio-row">
-                    <label class="radio-option">
-                        <input type="radio" name="background" value="white" checked> White
-                    </label>
-                    <label class="radio-option">
-                        <input type="radio" name="background" value="light_blue"> Light Blue
-                    </label>
-                </div>
-            </div>
-
-            <div class="field-group">
-                <label>Photo Size</label>
-                <div class="radio-row">
-                    {% for size in sizes %}
-                    <label class="radio-option">
-                        <input type="radio" name="size" value="{{ size }}" {% if loop.first %}checked{% endif %}
-                               onclick="document.getElementById('custom-size-fields').style.display='none'">
-                        {{ size }}
-                    </label>
-                    {% endfor %}
-                    <label class="radio-option">
-                        <input type="radio" name="size" value="custom"
-                               onclick="document.getElementById('custom-size-fields').style.display='flex'">
-                        Custom
-                    </label>
-                </div>
-                <div id="custom-size-fields" class="custom-size-fields" style="display:none;">
-                    <label>Width (px) <input type="number" name="custom_width" min="1" value="413"></label>
-                    <label>Height (px) <input type="number" name="custom_height" min="1" value="531"></label>
-                </div>
-            </div>
-
-            <div class="field-group">
-                <label>Compression Target</label>
-                <div class="radio-row">
-                    {% for comp in compressions %}
-                    <label class="radio-option">
-                        <input type="radio" name="compression" value="{{ comp }}" {% if comp == "200 KB" %}checked{% endif %}>
-                        {{ comp }}
-                    </label>
-                    {% endfor %}
-                </div>
-            </div>
-
-            <button type="submit" class="btn-primary">Process Photos</button>
-        </form>
-
-        <p class="note">
-            Photos with no detectable face are skipped and listed in the
-            summary after processing.
-        </p>
-    </div>
-
-    <script>
-        // Keep in sync with app.py's MAX_CONTENT_LENGTH.
-        const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
-
-        function setUploadMode(mode) {
-            const filesInput = document.getElementById('photos-files');
-            const folderInput = document.getElementById('photos-folder');
-            const folderNote = document.getElementById('folder-note');
-
-            if (mode === 'folder') {
-                filesInput.style.display = 'none';
-                filesInput.disabled = true;
-                filesInput.required = false;
-
-                folderInput.style.display = '';
-                folderInput.disabled = false;
-                folderInput.required = true;
-
-                folderNote.style.display = '';
-            } else {
-                folderInput.style.display = 'none';
-                folderInput.disabled = true;
-                folderInput.required = false;
-
-                filesInput.style.display = '';
-                filesInput.disabled = false;
-                filesInput.required = true;
-
-                folderNote.style.display = 'none';
-            }
-            updateUploadCount();
-        }
-
-        function updateUploadCount() {
-            const filesInput = document.getElementById('photos-files');
-            const folderInput = document.getElementById('photos-folder');
-            const active = filesInput.disabled ? folderInput : filesInput;
-            const countEl = document.getElementById('upload-count');
-            const warnEl = document.getElementById('size-warning');
-
-            const allSelected = Array.from(active.files || []);
-            const photoFiles = allSelected.filter(f => /\.(jpe?g|png)$/i.test(f.name));
-
-            countEl.textContent = photoFiles.length
-                ? `${photoFiles.length} photo(s) selected`
-                : '';
-
-            // Note: this totals *everything* the browser selected (including
-            // non-photo files in a folder), because that's what actually gets
-            // sent over the wire and counted against the server's cap --
-            // filtering to only .jpg/.png happens after upload, not before.
-            const totalBytes = allSelected.reduce((sum, f) => sum + f.size, 0);
-            const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
-            const capMB = MAX_UPLOAD_BYTES / (1024 * 1024);
-
-            if (totalBytes > MAX_UPLOAD_BYTES) {
-                warnEl.textContent =
-                    `Selected files total ${totalMB} MB, which is over the ` +
-                    `${capMB} MB batch limit. Remove some files, or process ` +
-                    `this in two smaller batches.`;
-                warnEl.style.display = '';
-            } else if (totalBytes > MAX_UPLOAD_BYTES * 0.8) {
-                warnEl.textContent =
-                    `Selected files total ${totalMB} MB (limit is ${capMB} MB) -- ` +
-                    `getting close to the cap.`;
-                warnEl.style.display = '';
-            } else {
-                warnEl.style.display = 'none';
-            }
-        }
-
-        document.getElementById('photos-files').addEventListener('change', updateUploadCount);
-        document.getElementById('photos-folder').addEventListener('change', updateUploadCount);
-
-        document.querySelector('form').addEventListener('submit', function (e) {
-            const filesInput = document.getElementById('photos-files');
-            const folderInput = document.getElementById('photos-folder');
-            const active = filesInput.disabled ? folderInput : filesInput;
-            const totalBytes = Array.from(active.files || [])
-                .reduce((sum, f) => sum + f.size, 0);
-
-            if (totalBytes > MAX_UPLOAD_BYTES) {
-                e.preventDefault();
-                const capMB = MAX_UPLOAD_BYTES / (1024 * 1024);
-                alert(
-                    `This selection is over the ${capMB} MB batch limit. ` +
-                    `Please remove some files or split into smaller batches ` +
-                    `before submitting.`
-                );
-            }
-        });
-    </script>
-</body>
-</html>
+<header class="topbar"><a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">F</span><span>framelab<span class="brand-dot">.</span><small>PHOTO STUDIO</small></span></a><nav class="topnav"><a href="#how-it-works">How it works</a><a href="#studio">Photo studio</a><a href="#business">For business</a></nav><a class="nav-cta" href="#studio">Create photos <span>↗</span></a></header>
+<main>
+<section class="hero"><div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR ONLINE PHOTO STUDIO</div><h1>Photo-ready.<br><span>Without the hassle.</span></h1><p class="hero-lede">Turn everyday portraits into clean, correctly sized passport, ID and school photos. Upload, customise and download — all in one place.</p><div class="hero-actions"><a class="button button-light" href="#studio">Start creating <span>→</span></a><a class="text-link" href="#how-it-works">See how it works <span>↓</span></a></div><div class="hero-proof"><div class="avatar-stack"><i>1</i><i>2</i><i>3</i></div><span>Made for individuals, schools<br>and busy photo businesses</span></div></div>
+<div class="hero-art"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="photo-card photo-back"><div class="portrait portrait-back"><span></span></div><small>BEFORE</small></div><div class="photo-card photo-front"><div class="portrait"><span></span></div><div class="photo-caption"><b>READY TO GO</b><span>413 × 531 PX</span></div></div><div class="floating-tag tag-top"><span class="tag-check">✓</span> Clean background</div><div class="floating-tag tag-bottom"><span class="tag-spark">✳</span> Perfectly framed</div><div class="art-stamp">ID<br>PHOTO<br>STUDIO</div></div>
+<div class="hero-bottom"><span>01 / SIMPLE</span><span>02 / PRECISE</span><span>03 / READY TO USE</span><span class="scroll-cue">SCROLL TO EXPLORE ↓</span></div></section>
+<section class="trust-strip" id="how-it-works"><div><span class="trust-icon">✦</span><b>Smart face positioning</b><small>Keep portraits naturally centred</small></div><div><span class="trust-icon">◉</span><b>Clean backgrounds</b><small>Choose a crisp, solid finish</small></div><div><span class="trust-icon">▤</span><b>Batch-ready workflow</b><small>Process a whole folder at once</small></div><div><span class="trust-icon">↓</span><b>Easy downloads</b><small>Collect finished photos in a ZIP</small></div></section>
+<section class="studio-section" id="studio"><div class="section-heading"><div><div class="eyebrow eyebrow-dark">THE PHOTO STUDIO</div><h2>Let's make your<br>photos <em>official.</em></h2></div><p>Upload your portraits and choose how you want them prepared. Our processing engine takes care of the background, framing and file size.</p></div>
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+<form id="photo-form" action="{{ url_for('process') }}" method="post" enctype="multipart/form-data"><div class="studio-grid">
+<div class="upload-panel"><div class="panel-heading"><span class="step-number">01</span><div><h3>Add your photos</h3><p>Start with one portrait or upload a full batch.</p></div></div>
+<div class="upload-tabs"><label class="upload-tab active"><input type="radio" name="upload_mode" value="files" checked> Select photos</label><label class="upload-tab"><input type="radio" name="upload_mode" value="folder"> Select a folder</label></div>
+<label class="dropzone" id="dropzone" for="photos-files"><span class="upload-symbol">↑</span><strong>Drop your photos here</strong><span>or <u>browse files</u> on your device</span><small>JPG, JPEG or PNG · Up to 300 MB per batch</small></label>
+<input class="file-input" type="file" id="photos-files" name="photos" accept=".jpg,.jpeg,.png" multiple required><input class="file-input" type="file" id="photos-folder" name="photos" accept=".jpg,.jpeg,.png" webkitdirectory mozdirectory directory multiple disabled>
+<div class="selection-info" id="selection-info" aria-live="polite">No photos selected yet.</div><p class="upload-help" id="folder-note" hidden>Choose a folder containing your photos. Non-image files will be ignored.</p><p class="upload-help warning" id="size-warning" hidden></p></div>
+<div class="settings-panel"><div class="panel-heading"><span class="step-number">02</span><div><h3>Set your photo style</h3><p>Choose the finish that suits your document.</p></div></div>
+<fieldset class="setting-group"><legend>Background colour</legend><div class="choice-row"><label class="choice-card selected"><input type="radio" name="background" value="white" checked><span class="swatch swatch-white"></span><b>White</b><small>Classic & clean</small></label><label class="choice-card"><input type="radio" name="background" value="light_blue"><span class="swatch swatch-blue"></span><b>Light blue</b><small>Soft blue finish</small></label></div></fieldset>
+<fieldset class="setting-group"><legend>Photo dimensions</legend><div class="select-wrap"><select name="size" id="size-select" aria-label="Photo dimensions">{% for size in sizes %}<option value="{{ size }}" {% if loop.first %}selected{% endif %}>{{ size }} pixels{% if size == "413x531" %} · Standard portrait{% endif %}</option>{% endfor %}<option value="custom">Custom dimensions</option></select><span>⌄</span></div><div class="custom-size-fields" id="custom-size-fields" hidden><label>Width (px)<input type="number" name="custom_width" min="1" max="5000" value="413"></label><label>Height (px)<input type="number" name="custom_height" min="1" max="5000" value="531"></label></div></fieldset>
+<fieldset class="setting-group"><legend>Maximum file size</legend><div class="select-wrap"><select name="compression" aria-label="Maximum file size">{% for comp in compressions %}<option value="{{ comp }}" {% if comp == "200 KB" %}selected{% endif %}>{{ comp }}</option>{% endfor %}</select><span>⌄</span></div></fieldset></div></div>
+<div class="submit-row"><div class="privacy-note"><span>◈</span><span><b>Your photos stay yours.</b><small>Files are processed temporarily for your download.</small></span></div><button class="button button-dark" id="submit-button" type="submit">Process my photos <span>→</span></button></div></form></section>
+<section class="how-section"><div class="eyebrow eyebrow-dark">NO COMPLEX EDITING</div><h2>Three steps.<br><em>One polished result.</em></h2><div class="steps-grid"><article><span class="step-visual visual-upload">↑</span><span class="step-label">STEP 01</span><h3>Upload</h3><p>Select portraits from your device. Need a whole class or customer batch? Upload a folder.</p></article><article><span class="step-visual visual-adjust">✳</span><span class="step-label">STEP 02</span><h3>Customise</h3><p>Choose your background, image dimensions and maximum file size.</p></article><article><span class="step-visual visual-download">↓</span><span class="step-label">STEP 03</span><h3>Download</h3><p>Review your processing summary and download your completed photos together.</p></article></div></section>
+<section class="business-band" id="business"><div><div class="eyebrow">FOR THE PEOPLE BEHIND THE COUNTER</div><h2>More photos.<br>Less busywork.</h2><p>From cybercafés and schools to independent photographers, FrameLab is designed to make repeat photo jobs simpler.</p><a href="#studio" class="button button-light">Try batch processing <span>→</span></a></div><div class="business-graphic"><div class="mini-sheet"><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="mini-sheet mini-sheet-two"><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="business-note">ONE WORKFLOW<br><b>MORE TIME</b></div></div></section>
+</main><footer class="footer"><a class="brand brand-footer" href="{{ url_for('index') }}"><span class="brand-mark">F</span><span>framelab<span class="brand-dot">.</span><small>PHOTO STUDIO</small></span></a><span>Thoughtfully prepared. Ready to present.</span><span>© 2026 FrameLab</span></footer>
+<script>
+const MAX_UPLOAD_BYTES=300*1024*1024,filesInput=document.getElementById('photos-files'),folderInput=document.getElementById('photos-folder'),dropzone=document.getElementById('dropzone'),info=document.getElementById('selection-info'),warning=document.getElementById('size-warning'),folderNote=document.getElementById('folder-note'),form=document.getElementById('photo-form'),submit=document.getElementById('submit-button');let selectedFiles=[];
+function activeInput(){return filesInput.disabled?folderInput:filesInput}
+function refreshFiles(){const input=activeInput(),all=Array.from(input.files||[]);selectedFiles=all.filter(f=>/\.(jpe?g|png)$/i.test(f.name));const total=all.reduce((s,f)=>s+f.size,0);info.textContent=selectedFiles.length?selectedFiles.length+' photo(s) selected · '+(total/1048576).toFixed(1)+' MB':'No photos selected yet.';warning.hidden=total<=MAX_UPLOAD_BYTES;if(total>MAX_UPLOAD_BYTES)warning.textContent='This batch exceeds the 300 MB upload limit. Please split it into smaller batches.';submit.disabled=selectedFiles.length===0||total>MAX_UPLOAD_BYTES;submit.classList.toggle('is-disabled',submit.disabled)}
+document.querySelectorAll('input[name="upload_mode"]').forEach(r=>r.addEventListener('change',()=>{const folder=r.value==='folder'&&r.checked;filesInput.disabled=folder;filesInput.required=!folder;folderInput.disabled=!folder;folderInput.required=folder;filesInput.hidden=folder;folderInput.hidden=!folder;dropzone.htmlFor=folder?'photos-folder':'photos-files';folderNote.hidden=!folder;document.querySelectorAll('.upload-tab').forEach(t=>t.classList.toggle('active',t.querySelector('input').checked));refreshFiles()}));
+[filesInput,folderInput].forEach(i=>i.addEventListener('change',refreshFiles));['dragenter','dragover'].forEach(n=>dropzone.addEventListener(n,e=>{e.preventDefault();dropzone.classList.add('dragging')}));['dragleave','drop'].forEach(n=>dropzone.addEventListener(n,e=>{e.preventDefault();dropzone.classList.remove('dragging')}));
+dropzone.addEventListener('drop',e=>{if(filesInput.disabled)return;const dt=new DataTransfer();Array.from(e.dataTransfer.files).filter(f=>/\.(jpe?g|png)$/i.test(f.name)).forEach(f=>dt.items.add(f));filesInput.files=dt.files;refreshFiles()});
+document.getElementById('size-select').addEventListener('change',e=>document.getElementById('custom-size-fields').hidden=e.target.value!=='custom');
+document.querySelectorAll('.choice-card input').forEach(i=>i.addEventListener('change',()=>document.querySelectorAll('.choice-card').forEach(c=>c.classList.toggle('selected',c.querySelector('input').checked))));
+form.addEventListener('submit',e=>{const input=activeInput();if(!input.files.length||!selectedFiles.length){e.preventDefault();info.textContent='Please choose at least one JPG or PNG photo.';return}if(Array.from(input.files).reduce((s,f)=>s+f.size,0)>MAX_UPLOAD_BYTES){e.preventDefault();return}submit.disabled=true;submit.innerHTML='Processing your photos <span class="spinner"></span>'});refreshFiles();
+</script></body></html>
