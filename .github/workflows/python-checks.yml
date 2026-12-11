@@ -16,7 +16,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip Flask Pillow numpy
+        run: python -m pip install --upgrade pip Flask Pillow numpy supabase==2.34.1
       - name: Compile Python files
         run: python -m compileall -q .
       - name: Run web smoke tests
