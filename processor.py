@@ -269,9 +269,23 @@ class BatchProcessor:
             return "failed"
 
         try:
-            image_np = np.array(image)
+            # Detect on a bounded preview, then map face coordinates back
+            # to the original image to avoid huge temporary NumPy buffers.
+            detect_image = image.copy()
+            detect_image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+            scale_x = image.width / detect_image.width
+            scale_y = image.height / detect_image.height
+            image_np = np.asarray(detect_image)
             assert self._face_detector is not None
             face = self._face_detector.detect_largest(image_np)
+            if face is not None and (scale_x != 1.0 or scale_y != 1.0):
+                face = DetectedFace(
+                    x=round(face.x * scale_x), y=round(face.y * scale_y),
+                    width=max(1, round(face.width * scale_x)),
+                    height=max(1, round(face.height * scale_y)),
+                    left_eye=(round(face.left_eye[0] * scale_x), round(face.left_eye[1] * scale_y)),
+                    right_eye=(round(face.right_eye[0] * scale_x), round(face.right_eye[1] * scale_y)),
+                )
         except Exception as exc:  # noqa: BLE001
             self._emit_log(logger, f"{path.name} | FAILED | Face detection error: {exc}")
             return "failed"
