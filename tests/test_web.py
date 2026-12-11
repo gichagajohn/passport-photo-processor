@@ -1,5 +1,9 @@
 import io
+import tempfile
+import time
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from app import app, resolve_photo_options
 from image_validation import validate_image_file
@@ -82,6 +86,29 @@ class WebSmokeTests(unittest.TestCase):
             valid, reason = validate_image_file(image_path)
             self.assertFalse(valid)
             self.assertIn("extension", reason)
+
+    def test_persisted_job_can_be_reloaded(self):
+        from app import JOBS_ROOT, JOB_DB_PATH, _get_job, _init_job_db, _store_job
+        from processor import ProcessingResult
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            job_id = "a" * 32
+            workdir = root / job_id
+            workdir.mkdir()
+            (workdir / "passport_photos.zip").write_bytes(b"zip-placeholder")
+            with patch("app.JOBS_ROOT", root), patch("app.JOB_DB_PATH", root / "jobs.sqlite3"):
+                _init_job_db()
+                _store_job(job_id, ProcessingResult(
+                    total=4, successful=3, skipped=1, failed=0, elapsed_seconds=2.5
+                ), time.time())
+                restored = _get_job(job_id)
+
+            self.assertIsNotNone(restored)
+            self.assertEqual(restored["result"].total, 4)
+            self.assertEqual(restored["result"].successful, 3)
+            self.assertEqual(restored["result"].skipped, 1)
+            self.assertEqual(restored["result"].elapsed_seconds, 2.5)
 
     def test_invalid_job_id_is_rejected_without_database_lookup(self):
         from app import _get_job
