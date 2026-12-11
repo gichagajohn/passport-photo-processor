@@ -71,7 +71,7 @@ Set these **server-side environment variables** on the Python host (never use a 
 
 Use the project's current secret key from Supabase API settings. Do not use the publishable/anon key for this server-only operation. With the variables absent, the app keeps using its local SQLite/filesystem backend. When cloud mode is enabled, failed cloud writes fail closed rather than silently storing customer photos locally. ZIP downloads use five-minute signed URLs; cloud job records and objects expire after 30 minutes and are swept on incoming requests. A scheduled cleanup task should be added before high-volume production use so expiry does not depend on traffic.
 
-The private bucket currently accepts JPEG, PNG and ZIP objects. FrameLab stores only the result ZIP in cloud storage in this milestone; uploaded source photos remain in the request's temporary workspace and are removed after processing.
+The private bucket currently accepts JPEG, PNG and ZIP objects. FrameLab stores only the result ZIP in cloud storage in this milestone. After a successful cloud upload, the complete local job workspace, including source portraits, is removed.
 
 ### Temporary-file and deployment note
 
