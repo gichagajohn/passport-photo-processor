@@ -39,6 +39,13 @@ from flask import Flask, abort, redirect, render_template, request, send_file, u
 from werkzeug.utils import secure_filename
 
 from image_validation import validate_image_file
+from cloud_storage import (
+    cloud_storage_enabled,
+    create_download_url,
+    delete_expired_jobs,
+    get_job as get_cloud_job,
+    upload_job as upload_cloud_job,
+)
 
 from processor import (
     COMPRESSION_TARGETS,
@@ -114,6 +121,19 @@ def _store_job(job_id: str, result: ProcessingResult, created: float) -> None:
 def _get_job(job_id: str):
     if not re.fullmatch(r"[a-f0-9]{32}", job_id or ""):
         return None
+    if cloud_storage_enabled():
+        row = get_cloud_job(job_id)
+        if row is None:
+            return None
+        return {
+            "storage_path": row["storage_path"],
+            "created": row["created_at"],
+            "result": ProcessingResult(
+                total=row["total"], successful=row["successful"],
+                skipped=row["skipped"], failed=row["failed"],
+                elapsed_seconds=row["elapsed_seconds"],
+            ),
+        }
     with _job_db() as connection:
         row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
     if row is None:
@@ -158,9 +178,9 @@ def resolve_photo_options(profile_id: str, size_choice: str, custom_width: str,
 
 
 def _sweep_old_jobs() -> None:
-    """Delete job folders/zips older than JOB_MAX_AGE_SECONDS. Called at
-    the start of every request handler so nothing needs a background
-    scheduler for a small demo deployment."""
+    """Remove expired jobs from the configured storage backend."""
+    if cloud_storage_enabled():
+        delete_expired_jobs()
     now = time.time()
     cutoff = now - JOB_MAX_AGE_SECONDS
     with _job_db() as connection:
@@ -331,7 +351,23 @@ def process():
             if item.is_file() and item.suffix.lower() in SUPPORTED_EXTENSIONS:
                 zf.write(item, arcname=item.name)
 
-    _store_job(job_id, result, time.time())
+    created = time.time()
+    if cloud_storage_enabled():
+        try:
+            upload_cloud_job(job_id, zip_path, result, created)
+        except Exception:  # noqa: BLE001 - do not expose provider details to customers
+            shutil.rmtree(workdir, ignore_errors=True)
+            return render_template(
+                "index.html", sizes=list(PASSPORT_SIZES.keys()),
+                compressions=list(COMPRESSION_TARGETS.keys()),
+                photo_profiles=list(PHOTO_PROFILES.values()),
+                error="We could not securely save your results. Please try again in a moment.",
+            ), 503
+        # The ZIP now lives in the private bucket. Remove the entire local
+        # workspace so uploaded source portraits do not linger on disk.
+        shutil.rmtree(workdir, ignore_errors=True)
+    else:
+        _store_job(job_id, result, created)
 
     return redirect(url_for("job_results", job_id=job_id))
 
@@ -351,6 +387,8 @@ def download(job_id: str):
     info = _get_job(job_id)
     if info is None:
         abort(404, description="This download has expired. Please process your photos again.")
+    if cloud_storage_enabled():
+        return redirect(create_download_url(info["storage_path"]), code=302)
     return send_file(
         info["zip_path"],
         as_attachment=True,

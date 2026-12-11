@@ -6,3 +6,4 @@ opencv-python-headless>=4.10.0.84
 rembg>=2.0.59
 onnxruntime>=1.18.0
 numpy>=1.26.4
+supabase==2.34.1
