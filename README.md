@@ -55,9 +55,23 @@ The current application is an early commercial foundation, not yet a complete pa
 3. Add authentication, customer accounts, business workspaces and job history.
 4. Add configurable plans, quotas and payment-provider integration.
 5. Add rate limiting, CSRF protection and operational monitoring. The app now validates image content and rejects unreadable or mismatched files, but these controls do not replace the remaining production safeguards.
-6. Use private object storage with short-lived download links and automated deletion.
+6. Use private object storage with short-lived download links and automated deletion. An opt-in Supabase backend is now available; see the cloud-storage setup below.
 7. Add image previews and print-sheet layouts. Country/document profiles are stored in `photo_profiles.json` and must be verified against issuing-authority requirements before being labelled official. The first profile is specifically for the Kenya eCitizen registration photograph, not a general Kenyan passport-application preset.
 8. Publish a privacy notice, terms of service and a clear retention policy.
+
+### Private Supabase Storage (optional cloud deployment)
+
+FrameLab can store completed ZIPs in the dedicated private `framelab-private` bucket and keep job metadata in the isolated `public.framelab_jobs` table. The table has RLS enabled and no browser-role grants; the server uses a Supabase secret key only. Papers Hub tables and buckets are not used by FrameLab.
+
+Set these **server-side environment variables** on the Python host (never use a `NEXT_PUBLIC_` prefix and never put the secret in source control):
+
+- `FRAMELAB_STORAGE_BACKEND=supabase`
+- `SUPABASE_URL=https://<project-ref>.supabase.co`
+- `SUPABASE_SECRET_KEY=<server-side-secret-key>`
+
+Use the project's current secret key from Supabase API settings. Do not use the publishable/anon key for this server-only operation. With the variables absent, the app keeps using its local SQLite/filesystem backend. When cloud mode is enabled, failed cloud writes fail closed rather than silently storing customer photos locally. ZIP downloads use five-minute signed URLs; cloud job records and objects expire after 30 minutes and are swept on incoming requests. A scheduled cleanup task should be added before high-volume production use so expiry does not depend on traffic.
+
+The private bucket currently accepts JPEG, PNG and ZIP objects. FrameLab stores only the result ZIP in cloud storage in this milestone; uploaded source photos remain in the request's temporary workspace and are removed after processing.
 
 ### Temporary-file and deployment note
 
