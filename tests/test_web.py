@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from app import app
+from app import app, resolve_photo_options
 from image_validation import validate_image_file
 
 
@@ -15,6 +15,27 @@ class WebSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Photo-ready", response.data)
         self.assertIn(b"Add your photos", response.data)
+
+    def test_kenya_profile_is_visible_on_homepage(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Kenya eCitizen registration photo", response.data)
+        self.assertIn(b"207", response.data)
+
+    def test_kenya_profile_enforces_square_white_output(self):
+        dimensions, background = resolve_photo_options(
+            "kenya_ecitizen_registration", "413x531", "413", "531", "light_blue"
+        )
+        self.assertEqual(dimensions, (207, 207))
+        self.assertEqual(background, "white")
+
+    def test_unknown_profile_is_rejected(self):
+        with self.assertRaises(ValueError):
+            resolve_photo_options("unknown", "413x531", "413", "531", "white")
+
+    def test_custom_dimensions_are_bounded(self):
+        with self.assertRaises(ValueError):
+            resolve_photo_options("", "custom", "9000", "531", "white")
 
     def test_empty_upload_is_rejected(self):
         response = self.client.post("/process", data={})
