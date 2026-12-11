@@ -60,3 +60,5 @@
 .picker-label span{color:#bd6843;font-weight:700;text-decoration:underline}
 .file-input{display:block;width:100%;min-height:42px;margin-top:8px;padding:7px;border:1px solid #d8d2ca;border-radius:8px;background:#fff;color:var(--ink);font:12px var(--font);cursor:pointer}
 .file-input::file-selector-button{margin-right:12px;padding:7px 12px;border:0;border-radius:6px;background:#f8eee7;color:#8d4d30;font:700 11px var(--font);cursor:pointer}
+
+.file-input[hidden]{display:none}
