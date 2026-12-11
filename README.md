@@ -61,7 +61,7 @@ The current application is an early commercial foundation, not yet a complete pa
 
 ### Temporary-file and deployment note
 
-The current ZIP job registry is still in process memory and job files are stored on the host's temporary filesystem. This branch adds cleanup of expired job folders even when their in-memory registry entries were lost during a restart. It does not make job records durable: active jobs can still be lost on restart, and multiple application instances do not share a registry. Do not treat it as durable customer storage.
+The job registry stores metadata in SQLite and ZIP files under `FRAMELAB_JOB_DIR`. When this path points to a persistent disk, jobs can be restored after an ordinary application-process restart on a single host. The default `instance/framelab_jobs` path is suitable for local development only unless the deployment platform explicitly persists it. This design does not support multiple application instances unless they share the same filesystem; it is an interim single-host solution, not a substitute for private object storage and a shared job service.
 
 ## Repository layout
 
